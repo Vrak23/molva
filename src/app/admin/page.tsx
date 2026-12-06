@@ -37,6 +37,28 @@ import {
 
 const RELEASE_TYPES: ReleaseType[] = ['Semestral', 'LP', 'EP', 'Compilación', 'Mixtape', 'Single', 'Sesión'];
 
+function deriveCycleFromDate(dateStr?: string): { cycle_year: string; cycle_half: string; period_str: string } | null {
+  if (!dateStr) return null;
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
+  if (!match) return null;
+  const year = match[1];
+  const month = parseInt(match[2], 10);
+  if (isNaN(month) || month < 1 || month > 12) return null;
+  const half = month <= 5 ? '1' : '2';
+  const period_str = half === '1' ? `1 Ene — 20 May ${year}` : `1 Jun — 20 Nov ${year}`;
+  return { cycle_year: year, cycle_half: half, period_str };
+}
+
+function normalizeTrackKey(title?: string, artist?: string): string {
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]/g, '');
+  return `${norm(title || '')}:::${norm(artist || '')}`;
+}
+
 export default function AdminPage() {
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState<boolean>(false);
@@ -248,6 +270,8 @@ export default function AdminPage() {
       release_date: timestamp.split('T')[0],
       release_type: 'Semestral',
       catalog_number: '',
+      cycle_year: '',
+      cycle_half: '',
       creator_id: 'Vrak_23',
       creator_username: 'Vrak_23',
       creator_name: userProfile.displayName || 'Vrak23',
@@ -767,7 +791,19 @@ export default function AdminPage() {
                   <input
                     type="date"
                     value={editingPlaylist.release_date}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, release_date: e.target.value })}
+                    onChange={(e) => {
+                      const newDate = e.target.value;
+                      const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(newDate) : null;
+                      setEditingPlaylist({
+                        ...editingPlaylist,
+                        release_date: newDate,
+                        ...(derived ? {
+                          cycle_year: derived.cycle_year,
+                          cycle_half: derived.cycle_half,
+                          period_str: derived.period_str,
+                        } : {}),
+                      });
+                    }}
                     className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
                   />
                 </div>
@@ -784,6 +820,41 @@ export default function AdminPage() {
                     className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
                   />
                 </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                    Año de Ciclo (Tune Tracker):
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Histórica (ej. 2024)"
+                    value={editingPlaylist.cycle_year || ''}
+                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_year: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                    Semestre (Tune Tracker):
+                  </label>
+                  <select
+                    value={editingPlaylist.cycle_half || ''}
+                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_half: e.target.value })}
+                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                  >
+                    <option value="">Histórica / Bloquear canciones</option>
+                    <option value="1">1ra Mitad (1 Ene — 20 May)</option>
+                    <option value="2">2da Mitad (1 Jun — 20 Nov)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-cyan-500/5 border border-cyan-500/20 text-[11px] text-cyan-300/90 font-sans">
+                <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
+                <span>
+                  Al guardar, las canciones de esta playlist se sincronizan con <code className="font-mono text-cyan-200">spotitracker_curator</code> y quedan marcadas como <strong>ya utilizadas</strong> para que no estén disponibles en nuevas playlists de Tune Tracker.
+                </span>
               </div>
 
               <div>
@@ -995,7 +1066,24 @@ export default function AdminPage() {
 
               <div className="space-y-3">
                 {editingPlaylist.tracks && editingPlaylist.tracks.length > 0 ? (
-                  editingPlaylist.tracks.map((track, idx) => (
+                  (() => {
+                    const usedByKey = new Map<string, string>();
+                    const usedByUri = new Map<string, string>();
+                    playlists.forEach(p => {
+                      if (p.id === editingPlaylist.id) return;
+                      (p.tracks || []).forEach(pt => {
+                        const k = normalizeTrackKey(pt.title, pt.artist);
+                        if (!usedByKey.has(k)) usedByKey.set(k, p.title);
+                        const uri = pt.uri || (pt.spotify_track_id ? `spotify:track:${pt.spotify_track_id}` : '');
+                        if (uri && !usedByUri.has(uri)) usedByUri.set(uri, p.title);
+                      });
+                    });
+
+                    return editingPlaylist.tracks.map((track, idx) => {
+                      const trackUri = track.uri || (track.spotify_track_id ? `spotify:track:${track.spotify_track_id}` : '');
+                      const duplicateIn = usedByKey.get(normalizeTrackKey(track.title, track.artist)) || (trackUri ? usedByUri.get(trackUri) : undefined);
+
+                      return (
                     <div 
                       key={track.id || idx}
                       className="p-4 rounded-xl bg-[#060608] border border-white/[0.08] space-y-2.5 hover:border-white/20 transition-colors"
@@ -1006,7 +1094,14 @@ export default function AdminPage() {
                             {String(idx + 1).padStart(2, '0')}
                           </span>
                           <div className="min-w-0 flex-1">
-                            <p className="text-xs font-semibold text-white truncate">{track.title}</p>
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <p className="text-xs font-semibold text-white truncate">{track.title}</p>
+                              {duplicateIn && (
+                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300">
+                                  Ya en &ldquo;{duplicateIn}&rdquo;
+                                </span>
+                              )}
+                            </div>
                             <p className="text-[11px] text-[#8c8c96] truncate">
                               {track.artist} {track.album && `• ${track.album}`}
                             </p>
@@ -1031,7 +1126,9 @@ export default function AdminPage() {
                         />
                       </div>
                     </div>
-                  ))
+                      );
+                    });
+                  })()
                 ) : (
                   <div className="p-8 text-center text-xs font-mono text-[#6e6e78]">
                     No hay pistas cargadas en esta playlist.
