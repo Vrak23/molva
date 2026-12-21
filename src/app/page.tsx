@@ -115,16 +115,16 @@ export default function HomePage() {
   }, [playlists]);
 
   return (
-    <div className="space-y-8 sm:space-y-12">
+    <div className="space-y-7 sm:space-y-9">
       {/* Encabezado Editorial Limpio */}
-      <section className="pt-2 pb-5 border-b border-cyan-400/20">
+      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pt-1 pb-5 border-b border-cyan-400/20">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-[0.2em] text-[#8c8c96]">
             <span className="w-1.5 h-1.5 bg-cyan-400 rotate-45 shadow-[0_0_6px_rgba(0,240,255,0.7)]" />
             <span>Tune Tracker Collection</span>
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white font-sans">
+          <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white font-sans leading-none">
             Lanzamientos
           </h1>
 
@@ -132,76 +132,80 @@ export default function HomePage() {
             Archivo sonoro y curaduría discográfica personal.
           </p>
         </div>
-      </section>
 
-      {/* Barra de Búsqueda, Filtro de Formato y Selector de Orden */}
-      {playlists.length > 0 && (
-        <section className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-            {/* Buscador */}
-            <div className="relative w-full sm:max-w-md">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6e6e78]" />
+        {/* Controles alineados en escritorio junto al encabezado cuando hay playlists */}
+        {playlists.length > 0 && (
+          <div className="flex flex-col xs:flex-row items-stretch xs:items-center gap-2.5 w-full sm:w-auto flex-shrink-0">
+            <div className="relative w-full xs:flex-1 sm:flex-none sm:w-64 lg:w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#6e6e78] pointer-events-none" />
               <input
                 type="text"
-                placeholder="Buscar por título, artista o etiqueta..."
+                placeholder="Buscar título, artista o tag..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-10 pl-10 pr-4 bg-[#0e0e13] border border-white/[0.08] rounded-lg text-xs text-zinc-100 placeholder-[#6e6e78] focus:outline-none focus:border-cyan-400/60 focus:ring-1 focus:ring-cyan-400/20 transition-colors font-sans"
+                aria-label="Buscar playlists"
+                className="w-full h-10 pl-9 pr-3.5 bg-[#0e0e13] border border-white/[0.08] rounded-lg text-xs text-zinc-100 placeholder-[#6e6e78] focus:outline-none focus:border-cyan-400/60 focus:ring-1 focus:ring-cyan-400/20 transition-colors font-sans"
               />
             </div>
 
-            {/* Orden por fecha */}
-            <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-              <button
-                onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
-                className="w-full sm:w-auto h-10 flex items-center justify-center gap-2 px-3.5 rounded-lg bg-[#0e0e13] border border-white/[0.08] hover:border-cyan-400/40 text-xs font-mono text-[#8c8c96] hover:text-cyan-300 transition-colors"
-                title="Cambiar orden de fecha"
-              >
-                <Calendar className="w-3.5 h-3.5 text-cyan-400/70" />
-                <span>Fecha: {sortOrder === 'desc' ? 'Más recientes' : 'Más antiguas'}</span>
-                <ArrowUpDown className="w-3 h-3 text-[#6e6e78]" />
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setSortOrder(prev => prev === 'desc' ? 'asc' : 'desc')}
+              className="h-10 inline-flex items-center justify-center gap-2 px-3.5 rounded-lg bg-[#0e0e13] border border-white/[0.08] hover:border-cyan-400/40 text-xs font-mono text-[#a0a0aa] hover:text-cyan-300 transition-colors whitespace-nowrap flex-shrink-0"
+              title="Cambiar orden de fecha"
+            >
+              <Calendar className="w-3.5 h-3.5 text-cyan-400/75 flex-shrink-0" />
+              <span>{sortOrder === 'desc' ? 'Más recientes' : 'Más antiguas'}</span>
+              <ArrowUpDown className="w-3 h-3 text-[#6e6e78] flex-shrink-0" />
+            </button>
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* Catálogo de Lanzamientos en Grid Responsive */}
+      {/* Catálogo de Lanzamientos en Grid Responsive (1 / 2 / 3 / 4) */}
       <section>
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className="aspect-square bg-[#0e0e13] rounded-xl animate-pulse border border-white/[0.06]" />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
+            {[1, 2, 3, 4].map((n) => (
+              <div key={n} className="rounded-xl overflow-hidden bg-[#0e0e13] border border-white/[0.06] animate-pulse">
+                <div className="aspect-square w-full bg-white/[0.03]" />
+                <div className="p-4 space-y-2.5">
+                  <div className="h-3 w-1/2 rounded bg-white/[0.06]" />
+                  <div className="h-4 w-3/4 rounded bg-white/[0.08]" />
+                  <div className="h-3 w-full rounded bg-white/[0.04]" />
+                </div>
+              </div>
             ))}
           </div>
         ) : processedPlaylists.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-5">
             {processedPlaylists.map((playlist) => (
               <PlaylistCard key={playlist.id} playlist={playlist} />
             ))}
           </div>
         ) : playlists.length === 0 ? (
-          <div className="py-20 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-4">
+          <div className="py-20 px-6 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-4">
             <div className="w-12 h-12 rounded-full border border-white/[0.12] flex items-center justify-center mx-auto text-zinc-500 bg-black">
               <span className="w-4 h-4 bg-white rotate-45 transform" />
             </div>
-            <div>
+            <div className="space-y-1.5">
               <h3 className="font-mono text-sm text-zinc-200 uppercase tracking-wider font-semibold">
                 No hay playlists registradas en Tune Tracker
               </h3>
-              <p className="mt-1 text-xs text-[#8c8c96] max-w-sm mx-auto font-sans">
+              <p className="text-xs text-[#8c8c96] max-w-sm mx-auto font-sans leading-relaxed">
                 Guarda una selección desde el Curador de Playlists en Tune Tracker para verla reflejada aquí automáticamente.
               </p>
             </div>
           </div>
         ) : (
-          <div className="py-16 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e]">
+          <div className="py-16 px-6 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-3">
             <p className="font-mono text-xs text-[#8c8c96]">
-              No se encontraron coincidencias para "{searchQuery}".
+              No se encontraron coincidencias para &ldquo;{searchQuery}&rdquo;.
             </p>
             <button
+              type="button"
               onClick={() => setSearchQuery('')}
-              className="mt-3 text-xs font-mono text-cyan-400 underline hover:text-cyan-300"
+              className="h-9 px-4 rounded-full border border-cyan-400/30 text-xs font-mono text-cyan-400 hover:bg-cyan-400/10 hover:text-cyan-300 transition-colors"
             >
               Limpiar búsqueda
             </button>

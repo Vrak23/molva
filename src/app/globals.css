@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@300;400;500;600;700;800&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -19,18 +17,22 @@
   --muted-dark: #585862;
 }
 
+html,
+body {
+  overflow-x: clip;
+}
+
 body {
   color: var(--foreground);
   background-color: var(--background);
   min-height: 100vh;
-  overflow-x: hidden;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   letter-spacing: -0.01em;
 }
 
 *, *::before, *::after {
-  font-family: 'Roboto Condensed', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+  font-family: var(--font-roboto-condensed), 'Roboto Condensed', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
 
 /* Scrollbar Minimalista Estilo Tidal */
@@ -52,27 +54,27 @@ body {
   background: #33333d;
 }
 
-/* Efectos de Difuminado Ambiental (Ambient Glow) con suavidad Tidal */
+/* Efectos de Difuminado Ambiental (Ambient Glow) sin desbordamiento horizontal */
 .ambient-glow {
-  position: absolute;
-  top: 0;
+  position: fixed;
+  top: -120px;
   left: 50%;
   transform: translateX(-50%);
-  width: 100vw;
-  height: 580px;
-  filter: blur(140px);
-  opacity: 0.22;
+  width: min(1400px, 140vw);
+  height: 540px;
+  border-radius: 9999px;
+  filter: blur(130px);
   pointer-events: none;
-  z-index: 0;
-  transition: background-color 1.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
+  z-index: -1;
+  transition: background 1.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.8s ease;
 }
 
 /* Tarjetas Tidal con elevación y borde sutil */
 .tidal-card {
   background: var(--surface-primary);
   border: 1px solid var(--border-subtle);
-  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1), 
-              border-color 0.28s ease, 
+  transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1),
+              border-color 0.28s ease,
               box-shadow 0.28s ease;
 }
 
@@ -101,7 +103,17 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
-/* Transición suave para botones e interactivos */
-button, a {
-  transition: all 0.16s ease;
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.24s ease-out both;
 }

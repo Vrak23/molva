@@ -557,9 +557,9 @@ export default function AdminPage() {
             </button>
           </form>
 
-          <div className="p-3.5 bg-black/50 border border-white/[0.06] rounded-xl text-[11px] font-mono text-[#8c8c96] space-y-1">
+          <div className="p-3.5 bg-black/50 border border-white/[0.06] rounded-xl text-[11px] font-mono text-[#8c8c96] space-y-1.5">
             <span className="text-zinc-500 block uppercase tracking-wider">Curador Registrado:</span>
-            <div className="flex items-center justify-between text-zinc-300">
+            <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-1 text-zinc-300">
               <span>Usuario: <strong className="text-white font-mono">@Vrak_23</strong></span>
               <span>Clave por defecto: <strong className="text-white font-mono">canon123</strong></span>
             </div>
@@ -570,20 +570,21 @@ export default function AdminPage() {
   }
 
   return (
-    <div className="space-y-8 sm:space-y-10">
+    <div className="space-y-7 sm:space-y-8">
       {/* Notificación Flotante */}
       {statusMessage && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 px-4 py-3 rounded-full bg-white text-black font-mono text-xs font-semibold shadow-2xl animate-fadeIn">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-          <span>{statusMessage}</span>
+        <div className="fixed inset-x-4 bottom-4 sm:inset-x-auto sm:bottom-6 sm:right-6 z-50 flex items-center justify-center sm:justify-start gap-2 px-4 py-3 rounded-full bg-white text-black font-mono text-xs font-semibold shadow-2xl animate-fadeIn">
+          <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+          <span className="truncate">{statusMessage}</span>
         </div>
       )}
 
       {/* Barra de Retroceso y Navegación del Estudio */}
-      <div className="flex items-center justify-between gap-2 pb-2">
+      <div className="flex items-center justify-between gap-2">
         <button
+          type="button"
           onClick={() => router.push('/')}
-          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#8c8c96] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] rounded-full hover:border-white/20 shadow-md flex-shrink-0"
+          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] rounded-full hover:border-white/20 shadow-md flex-shrink-0 whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Volver<span className="hidden sm:inline"> al Catálogo</span></span>
@@ -591,7 +592,7 @@ export default function AdminPage() {
 
         <Link
           href={`/u/${userProfile.username}`}
-          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#8c8c96] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] rounded-full hover:border-white/20 shadow-md flex-shrink-0"
+          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] rounded-full hover:border-white/20 shadow-md flex-shrink-0 whitespace-nowrap"
         >
           <Eye className="w-3.5 h-3.5 text-zinc-400" />
           <span><span className="hidden sm:inline">Ver </span>Mi Perfil</span>
@@ -600,32 +601,33 @@ export default function AdminPage() {
       </div>
 
       {/* Cabecera del Estudio */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-white/[0.08]">
-        <div className="flex items-center gap-3.5">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b border-white/[0.08]">
+        <div className="flex items-center gap-3.5 min-w-0">
           <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-full overflow-hidden bg-black border border-white/20 flex-shrink-0 flex items-center justify-center">
             {userProfile.avatarUrl ? (
-              <Image src={userProfile.avatarUrl} alt="Avatar" fill unoptimized className="object-cover" />
+              <Image src={userProfile.avatarUrl} alt="Avatar" fill unoptimized={userProfile.avatarUrl.startsWith('data:')} className="object-cover" />
             ) : (
               <User className="w-5 h-5 text-[#70707a]" />
             )}
           </div>
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-[10px] sm:text-xs font-mono uppercase tracking-widest text-[#8c8c96] mb-0.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_6px_rgba(0,240,255,0.7)] flex-shrink-0"></span>
+              <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_6px_rgba(0,240,255,0.7)] flex-shrink-0" />
               <span className="truncate">Conectado a Supabase</span>
             </div>
-            <h1 className="text-lg sm:text-2xl font-bold tracking-tight text-white font-sans">
+            <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-sans truncate">
               Estudio de Personalización
             </h1>
           </div>
         </div>
 
         {/* Selector de Pestañas y Acciones */}
-        <div className="flex items-center justify-between sm:justify-end gap-2.5 w-full sm:w-auto">
-          <div className="flex flex-1 sm:flex-initial bg-[#0d0d12] border border-white/[0.08] rounded-full p-1">
+        <div className="flex items-center gap-2.5 w-full md:w-auto flex-shrink-0">
+          <div className="flex flex-1 md:flex-initial bg-[#0d0d12] border border-white/[0.08] rounded-full p-1">
             <button
+              type="button"
               onClick={() => { setAdminTab('playlists'); setIsFormOpen(false); }}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-mono uppercase tracking-wider transition-all ${
+              className={`flex-1 md:flex-initial h-8 inline-flex items-center justify-center gap-1.5 px-4 rounded-full text-xs font-mono uppercase tracking-wider transition-colors whitespace-nowrap ${
                 adminTab === 'playlists' ? 'bg-white text-black font-semibold shadow-md' : 'text-[#8c8c96] hover:text-white'
               }`}
             >
@@ -633,8 +635,9 @@ export default function AdminPage() {
               <span>Playlists</span>
             </button>
             <button
+              type="button"
               onClick={() => { setAdminTab('profile'); setIsFormOpen(false); }}
-              className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3.5 sm:px-4 py-1.5 rounded-full text-xs font-mono uppercase tracking-wider transition-all ${
+              className={`flex-1 md:flex-initial h-8 inline-flex items-center justify-center gap-1.5 px-4 rounded-full text-xs font-mono uppercase tracking-wider transition-colors whitespace-nowrap ${
                 adminTab === 'profile' ? 'bg-white text-black font-semibold shadow-md' : 'text-[#8c8c96] hover:text-white'
               }`}
             >
@@ -644,9 +647,11 @@ export default function AdminPage() {
           </div>
 
           <button
+            type="button"
             onClick={handleLogout}
-            className="h-9 w-9 flex-shrink-0 flex items-center justify-center rounded-full bg-[#0d0d12] border border-white/[0.08] text-[#8c8c96] hover:text-red-400 hover:border-red-400/40 transition-colors"
+            className="h-10 w-10 flex-shrink-0 inline-flex items-center justify-center rounded-full bg-[#0d0d12] border border-white/[0.08] text-[#8c8c96] hover:text-red-400 hover:border-red-400/40 transition-colors"
             title="Cerrar Sesión"
+            aria-label="Cerrar sesión"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -712,7 +717,7 @@ export default function AdminPage() {
                   placeholder="https://open.spotify.com/playlist/..."
                   value={editingPlaylist.spotify_url || ''}
                   onChange={(e) => setEditingPlaylist({ ...editingPlaylist, spotify_url: e.target.value })}
-                  className="flex-1 px-4 py-2.5 bg-[#060608] border border-white/[0.12] rounded-xl text-xs font-mono text-zinc-200 placeholder-[#6e6e78] focus:outline-none focus:border-[#1db954] transition-colors"
+                  className="w-full sm:flex-1 min-w-0 h-10 px-4 bg-[#060608] border border-white/[0.12] rounded-xl text-xs font-mono text-zinc-200 placeholder-[#6e6e78] focus:outline-none focus:border-[#1db954] transition-colors"
                 />
                 <button
                   type="button"
@@ -742,111 +747,117 @@ export default function AdminPage() {
                 <span>1. Ficha del Lanzamiento</span>
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Título de la Playlist / Lanzamiento:
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editingPlaylist.title}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, title: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-sans"
-                  />
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  <div className="md:col-span-2">
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Título de la Playlist / Lanzamiento:
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingPlaylist.title}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, title: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-sans"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Slug / Enlace URL:
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={editingPlaylist.slug}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, slug: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Slug / Enlace URL:
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={editingPlaylist.slug}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, slug: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Formato de Lanzamiento:
+                    </label>
+                    <select
+                      value={editingPlaylist.release_type}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, release_type: e.target.value as ReleaseType })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    >
+                      {RELEASE_TYPES.map(type => (
+                        <option key={type} value={type}>{type}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Fecha de Lanzamiento:
+                    </label>
+                    <input
+                      type="date"
+                      value={editingPlaylist.release_date}
+                      onChange={(e) => {
+                        const newDate = e.target.value;
+                        const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(newDate) : null;
+                        setEditingPlaylist({
+                          ...editingPlaylist,
+                          release_date: newDate,
+                          ...(derived ? {
+                            cycle_year: derived.cycle_year,
+                            cycle_half: derived.cycle_half,
+                            period_str: derived.period_str,
+                          } : {}),
+                        });
+                      }}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Código de Catálogo:
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ej. TT-2026-02"
+                      value={editingPlaylist.catalog_number || ''}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, catalog_number: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    />
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Formato de Lanzamiento:
-                  </label>
-                  <select
-                    value={editingPlaylist.release_type}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, release_type: e.target.value as ReleaseType })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  >
-                    {RELEASE_TYPES.map(type => (
-                      <option key={type} value={type}>{type}</option>
-                    ))}
-                  </select>
-                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Año de Ciclo (Tune Tracker):
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="Histórica (ej. 2024)"
+                      value={editingPlaylist.cycle_year || ''}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_year: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    />
+                  </div>
 
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Fecha de Lanzamiento:
-                  </label>
-                  <input
-                    type="date"
-                    value={editingPlaylist.release_date}
-                    onChange={(e) => {
-                      const newDate = e.target.value;
-                      const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(newDate) : null;
-                      setEditingPlaylist({
-                        ...editingPlaylist,
-                        release_date: newDate,
-                        ...(derived ? {
-                          cycle_year: derived.cycle_year,
-                          cycle_half: derived.cycle_half,
-                          period_str: derived.period_str,
-                        } : {}),
-                      });
-                    }}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Código de Catálogo:
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="ej. TT-2026-02"
-                    value={editingPlaylist.catalog_number || ''}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, catalog_number: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Año de Ciclo (Tune Tracker):
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Histórica (ej. 2024)"
-                    value={editingPlaylist.cycle_year || ''}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_year: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                    Semestre (Tune Tracker):
-                  </label>
-                  <select
-                    value={editingPlaylist.cycle_half || ''}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_half: e.target.value })}
-                    className="w-full px-4 py-2.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
-                  >
-                    <option value="">Histórica / Bloquear canciones</option>
-                    <option value="1">1ra Mitad (1 Ene — 20 May)</option>
-                    <option value="2">2da Mitad (1 Jun — 20 Nov)</option>
-                  </select>
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Semestre (Tune Tracker):
+                    </label>
+                    <select
+                      value={editingPlaylist.cycle_half || ''}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_half: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                    >
+                      <option value="">Histórica / Bloquear canciones</option>
+                      <option value="1">1ra Mitad (1 Ene — 20 May)</option>
+                      <option value="2">2da Mitad (1 Jun — 20 Nov)</option>
+                    </select>
+                  </div>
                 </div>
               </div>
 
@@ -985,9 +996,9 @@ export default function AdminPage() {
                 <span>4. Plataformas Externas & Etiquetas</span>
               </h3>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1">
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
                     Enlace de la Playlist en Spotify:
                   </label>
                   <div className="flex flex-col sm:flex-row gap-2">
@@ -996,13 +1007,13 @@ export default function AdminPage() {
                       placeholder="https://open.spotify.com/playlist/..."
                       value={editingPlaylist.spotify_url || ''}
                       onChange={(e) => setEditingPlaylist({ ...editingPlaylist, spotify_url: e.target.value })}
-                      className="flex-1 px-4 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-[#1db954]"
+                      className="w-full sm:flex-1 min-w-0 h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-[#1db954]"
                     />
                     <button
                       type="button"
                       onClick={handleImportFromSpotify}
                       disabled={importingSpotify || !editingPlaylist.spotify_url}
-                      className="h-9 px-4 rounded-xl bg-[#1db954] hover:bg-[#1ed760] disabled:bg-[#1db954]/20 disabled:text-zinc-500 disabled:cursor-not-allowed text-black font-semibold text-xs font-mono transition-colors flex items-center justify-center gap-1.5 flex-shrink-0"
+                      className="h-10 px-4 rounded-xl bg-[#1db954] hover:bg-[#1ed760] disabled:bg-[#1db954]/20 disabled:text-zinc-500 disabled:cursor-not-allowed text-black font-semibold text-xs font-mono transition-colors inline-flex items-center justify-center gap-1.5 flex-shrink-0 whitespace-nowrap"
                     >
                       {importingSpotify ? (
                         <>
@@ -1012,59 +1023,61 @@ export default function AdminPage() {
                       ) : (
                         <>
                           <Download className="w-3.5 h-3.5" />
-                          <span>Cargar datos de Spotify</span>
+                          <span>Cargar datos</span>
                         </>
                       )}
                     </button>
                   </div>
                 </div>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1">
-                    Enlace de la Playlist en YouTube:
-                  </label>
-                  <input
-                    type="url"
-                    placeholder="https://music.youtube.com/playlist?list=..."
-                    value={editingPlaylist.youtube_url || ''}
-                    onChange={(e) => setEditingPlaylist({ ...editingPlaylist, youtube_url: e.target.value })}
-                    className="w-full px-4 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
-                  />
-                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Enlace de la Playlist en YouTube:
+                    </label>
+                    <input
+                      type="url"
+                      placeholder="https://music.youtube.com/playlist?list=..."
+                      value={editingPlaylist.youtube_url || ''}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, youtube_url: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
 
-                <div className="sm:col-span-2">
-                  <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1">
-                    Etiquetas / Géneros (separadas por coma):
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="TUNE TRACKER, METAL, ROCK, FAVORITOS"
-                    value={tagInput}
-                    onChange={(e) => setTagInput(e.target.value)}
-                    className="w-full px-4 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
-                  />
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                      Etiquetas / Géneros (separadas por coma):
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="TUNE TRACKER, METAL, ROCK, FAVORITOS"
+                      value={tagInput}
+                      onChange={(e) => setTagInput(e.target.value)}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
 
             {/* 5. Tracklist de Tune Tracker & Notas de Curaduría */}
             <div className="space-y-4 pt-4 border-t border-white/[0.08]">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-2">
                 <div>
                   <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
                     <Music className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>5. Tracklist de Tune Tracker & Notas por Canción</span>
+                    <span>5. Tracklist & Notas por Canción</span>
                   </h3>
                   <p className="text-xs text-[#6e6e78] font-sans mt-0.5">
-                    Canciones sincronizadas desde tu selección en Tune Tracker. Añade una nota personal a cada tema.
+                    Canciones sincronizadas desde Tune Tracker. Añade una nota personal a cada tema.
                   </p>
                 </div>
-                <span className="text-xs font-mono text-[#8c8c96]">
+                <span className="text-xs font-mono text-[#9a9aa6] bg-white/[0.04] border border-white/[0.08] px-3 py-1 rounded-full self-start xs:self-auto flex-shrink-0 tabular-nums">
                   {editingPlaylist.tracks?.length || 0} canciones
                 </span>
               </div>
 
-              <div className="space-y-3">
+              <div className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.08] bg-[#060608] overflow-hidden">
                 {editingPlaylist.tracks && editingPlaylist.tracks.length > 0 ? (
                   (() => {
                     const usedByKey = new Map<string, string>();
@@ -1084,48 +1097,48 @@ export default function AdminPage() {
                       const duplicateIn = usedByKey.get(normalizeTrackKey(track.title, track.artist)) || (trackUri ? usedByUri.get(trackUri) : undefined);
 
                       return (
-                    <div 
-                      key={track.id || idx}
-                      className="p-4 rounded-xl bg-[#060608] border border-white/[0.08] space-y-2.5 hover:border-white/20 transition-colors"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                          <span className="font-mono text-xs text-[#6e6e78] w-5 pt-0.5 flex-shrink-0">
-                            {String(idx + 1).padStart(2, '0')}
-                          </span>
-                          <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <p className="text-xs font-semibold text-white truncate">{track.title}</p>
-                              {duplicateIn && (
-                                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300">
-                                  Ya en &ldquo;{duplicateIn}&rdquo;
-                                </span>
-                              )}
+                        <div
+                          key={track.id || idx}
+                          className="p-3 sm:px-4 sm:py-3 flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-4 hover:bg-white/[0.02] transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-3 lg:w-[44%] min-w-0">
+                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                              <span className="font-mono text-xs text-[#6e6e78] w-5 text-right flex-shrink-0 tabular-nums">
+                                {String(idx + 1).padStart(2, '0')}
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <p className="text-xs font-semibold text-white truncate">{track.title}</p>
+                                  {duplicateIn && (
+                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300">
+                                      Ya en &ldquo;{duplicateIn}&rdquo;
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="text-[11px] text-[#8c8c96] truncate">
+                                  {track.artist} {track.album && `• ${track.album}`}
+                                </p>
+                              </div>
                             </div>
-                            <p className="text-[11px] text-[#8c8c96] truncate">
-                              {track.artist} {track.album && `• ${track.album}`}
-                            </p>
+
+                            {track.plays !== undefined && track.plays > 0 && (
+                              <div className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#121217] border border-white/[0.08] text-[10px] font-mono text-zinc-300 tabular-nums">
+                                <Play className="w-2.5 h-2.5 text-cyan-400 fill-cyan-400" />
+                                <span>{track.plays}</span>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <input
+                              type="text"
+                              placeholder="Escribe una nota curatorial para este tema..."
+                              value={track.notes || ''}
+                              onChange={(e) => handleUpdateTrackNote(idx, e.target.value)}
+                              className="w-full h-9 px-3 bg-[#0c0c10] border border-white/[0.08] rounded-lg text-xs text-zinc-200 placeholder-[#555560] focus:outline-none focus:border-cyan-400/80 font-sans italic"
+                            />
                           </div>
                         </div>
-
-                        {track.plays !== undefined && track.plays > 0 && (
-                          <div className="flex-shrink-0 flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#121217] border border-white/[0.08] text-[10px] font-mono text-zinc-300">
-                            <Play className="w-2.5 h-2.5 text-cyan-400 fill-cyan-400" />
-                            <span>{track.plays}</span>
-                          </div>
-                        )}
-                      </div>
-
-                      <div>
-                        <input
-                          type="text"
-                          placeholder="Escribe una nota curatorial para este tema..."
-                          value={track.notes || ''}
-                          onChange={(e) => handleUpdateTrackNote(idx, e.target.value)}
-                          className="w-full px-3.5 py-2 bg-[#0c0c10] border border-white/[0.08] rounded-lg text-xs text-zinc-200 placeholder-[#555560] focus:outline-none focus:border-cyan-400/80 font-sans italic"
-                        />
-                      </div>
-                    </div>
                       );
                     });
                   })()
@@ -1182,36 +1195,40 @@ export default function AdminPage() {
       {/* PESTAÑA: MIS PLAYLISTS DE TUNE TRACKER */}
       {/* ======================================================== */}
       {adminTab === 'playlists' && !isFormOpen && (
-        <div className="space-y-6">
-          <div className="flex items-center justify-between pb-3 border-b border-white/[0.08] gap-3 flex-wrap">
-            <div>
+        <div className="space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/[0.08] gap-3">
+            <div className="min-w-0">
               <h2 className="text-sm font-bold uppercase font-mono tracking-wider text-white flex items-center gap-2">
-                <Layers className="w-4 h-4 text-cyan-400" />
-                <span>Playlists Sincronizadas desde Tune Tracker ({playlists.length})</span>
+                <Layers className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                <span className="truncate">Playlists Sincronizadas ({playlists.length})</span>
               </h2>
               <p className="text-xs text-[#8c8c96] font-sans mt-0.5">
                 Tabla <code className="text-zinc-300 font-mono">spotitracker_curator</code> en Supabase.
               </p>
             </div>
 
-            <button
-              onClick={handleCreate}
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-white text-black font-semibold text-xs font-mono hover:bg-zinc-200 transition-colors"
-            >
-              <span className="text-base leading-none">+</span>
-              <span>Nueva playlist</span>
-            </button>
-            <button
-              onClick={loadPlaylists}
-              disabled={syncing}
-              className="flex items-center gap-2 px-4 py-2 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#8c8c96] hover:text-white transition-colors"
-            >
-              <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 ${syncing ? 'animate-spin' : ''}`} />
-              <span>Sincronizar ahora</span>
-            </button>
+            <div className="flex items-center gap-2 w-full sm:w-auto flex-shrink-0">
+              <button
+                type="button"
+                onClick={handleCreate}
+                className="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-white text-black font-semibold text-xs font-mono hover:bg-zinc-200 transition-colors whitespace-nowrap"
+              >
+                <span className="text-base leading-none">+</span>
+                <span>Nueva playlist</span>
+              </button>
+              <button
+                type="button"
+                onClick={loadPlaylists}
+                disabled={syncing}
+                className="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-2 px-4 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#a0a0aa] hover:text-white transition-colors whitespace-nowrap disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 flex-shrink-0 ${syncing ? 'animate-spin' : ''}`} />
+                <span>Sincronizar</span>
+              </button>
+            </div>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3.5">
             {playlists.length > 0 ? (
               playlists.map((playlist) => {
                 const totalStreams = (playlist.tracks || []).reduce((acc, t) => acc + (t.plays || 0), 0);
@@ -1220,41 +1237,41 @@ export default function AdminPage() {
                 return (
                   <div
                     key={playlist.id}
-                    className="p-5 rounded-2xl bg-[#0d0d12] border border-white/[0.08] hover:border-white/[0.2] transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xl"
+                    className="p-4 sm:p-5 rounded-2xl bg-[#0d0d12] border border-white/[0.08] hover:border-white/[0.18] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl"
                   >
-                    <div className="flex items-center gap-4">
+                    <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
                       {/* Portada Mini */}
-                      <div className="relative w-16 h-16 rounded-xl overflow-hidden bg-black border border-white/10 flex-shrink-0 flex items-center justify-center">
+                      <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black border border-white/10 flex-shrink-0 flex items-center justify-center">
                         {playlist.cover_url ? (
-                          <Image src={playlist.cover_url} alt="Cover" fill unoptimized className="object-cover" />
+                          <Image src={playlist.cover_url} alt="Cover" fill unoptimized={playlist.cover_url.startsWith('data:')} className="object-cover" />
                         ) : (
-                          <Disc className="w-8 h-8 text-[#454550]" />
+                          <Disc className="w-7 h-7 text-[#454550]" />
                         )}
                       </div>
 
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2 text-[11px] font-mono uppercase text-[#8c8c96]">
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-mono uppercase text-[#8c8c96]">
                           <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white">
                             {playlist.release_type || 'Semestral'}
                           </span>
                           {playlist.period_str && (
                             <>
-                              <span>•</span>
-                              <span>{playlist.period_str}</span>
+                              <span className="text-zinc-700">•</span>
+                              <span className="truncate">{playlist.period_str}</span>
                             </>
                           )}
                         </div>
 
-                        <h3 className="text-base font-bold text-white font-sans">
+                        <h3 className="text-base font-bold text-white font-sans truncate">
                           {playlist.title}
                         </h3>
 
-                        <div className="flex items-center gap-3 text-xs font-mono text-[#6e6e78]">
-                          <span>{playlist.tracks?.length || 0} canciones</span>
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono text-[#7c7c88]">
+                          <span className="tabular-nums">{playlist.tracks?.length || 0} canciones</span>
                           {totalStreams > 0 && (
                             <>
-                              <span>•</span>
-                              <span className="text-cyan-400 flex items-center gap-1">
+                              <span className="text-zinc-700">•</span>
+                              <span className="text-cyan-400 inline-flex items-center gap-1 tabular-nums">
                                 <Play className="w-2.5 h-2.5 fill-cyan-400" />
                                 {totalStreams.toLocaleString('es-ES')} streams
                               </span>
@@ -1262,8 +1279,8 @@ export default function AdminPage() {
                           )}
                           {notesCount > 0 && (
                             <>
-                              <span>•</span>
-                              <span className="text-zinc-300">{notesCount} notas escritas</span>
+                              <span className="text-zinc-700">•</span>
+                              <span className="text-zinc-300 tabular-nums">{notesCount} notas</span>
                             </>
                           )}
                         </div>
@@ -1271,20 +1288,21 @@ export default function AdminPage() {
                     </div>
 
                     {/* Botones de Acción */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto pt-3 md:pt-0 border-t md:border-t-0 border-white/[0.06]">
+                    <div className="grid grid-cols-1 xs:grid-cols-3 lg:flex items-center gap-2 w-full lg:w-auto flex-shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-white/[0.06]">
                       <Link
                         href={`/playlist/${playlist.slug}`}
-                        className="h-10 px-4 rounded-xl sm:rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono text-[#8c8c96] hover:text-white transition-colors flex items-center justify-center gap-1.5"
+                        className="h-9 px-3.5 rounded-xl lg:rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono text-[#a0a0aa] hover:text-white hover:border-white/20 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
                       >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Ver Vista Pública</span>
+                        <Eye className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span>Ver</span>
                       </Link>
 
                       <button
+                        type="button"
                         onClick={() => handleEdit(playlist)}
-                        className="h-10 px-5 rounded-xl sm:rounded-full bg-white text-black font-semibold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 transition-all flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(255,255,255,0.2)]"
+                        className="h-9 px-4 rounded-xl lg:rounded-full bg-white text-black font-semibold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 transition-colors inline-flex items-center justify-center gap-1.5 shadow-[0_0_12px_rgba(255,255,255,0.18)] whitespace-nowrap"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-3.5 h-3.5 flex-shrink-0" />
                         <span>Editar</span>
                       </button>
 
@@ -1292,13 +1310,13 @@ export default function AdminPage() {
                         type="button"
                         onClick={() => handleDeletePlaylist(playlist)}
                         disabled={deletingId === playlist.id}
-                        className="h-10 px-3.5 rounded-xl sm:rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 hover:text-red-300 text-xs font-mono transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+                        className="h-9 px-3.5 rounded-xl lg:rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 hover:text-red-300 text-xs font-mono transition-colors inline-flex items-center justify-center gap-1.5 disabled:opacity-50 whitespace-nowrap"
                         title="Eliminar playlist"
                       >
                         {deletingId === playlist.id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          <Loader2 className="w-3.5 h-3.5 animate-spin flex-shrink-0" />
                         ) : (
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-3.5 h-3.5 flex-shrink-0" />
                         )}
                         <span>Eliminar</span>
                       </button>
@@ -1307,14 +1325,15 @@ export default function AdminPage() {
                 );
               })
             ) : (
-              <div className="py-20 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-3">
+              <div className="py-20 px-6 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-3">
                 <Disc className="w-10 h-10 text-[#3a3a44] mx-auto" />
                 <p className="font-mono text-xs text-[#8c8c96]">
                   No se encontraron playlists en la base de datos de Tune Tracker.
                 </p>
                 <button
+                  type="button"
                   onClick={loadPlaylists}
-                  className="mt-2 inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#121217] border border-white/[0.08] text-xs font-mono text-zinc-300 hover:text-white"
+                  className="mt-2 h-9 inline-flex items-center gap-1.5 px-4 rounded-full bg-[#121217] border border-white/[0.08] text-xs font-mono text-zinc-300 hover:text-white transition-colors"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Reintentar Sincronización</span>
@@ -1329,7 +1348,7 @@ export default function AdminPage() {
       {/* PESTAÑA: PERFIL DEL CURADOR */}
       {/* ======================================================== */}
       {adminTab === 'profile' && !isFormOpen && (
-        <div className="max-w-2xl bg-[#0d0d12] border border-white/[0.08] rounded-2xl p-6 sm:p-8 space-y-6 shadow-2xl">
+        <div className="max-w-3xl mx-auto bg-[#0d0d12] border border-white/[0.08] rounded-2xl p-5 sm:p-8 space-y-6 shadow-2xl">
           <div className="pb-4 border-b border-white/[0.08]">
             <h2 className="text-base font-bold uppercase font-mono tracking-wider text-white flex items-center gap-2">
               <Settings className="w-4 h-4 text-cyan-400" />
@@ -1345,16 +1364,16 @@ export default function AdminPage() {
               <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-2">
                 Foto de Perfil / Avatar:
               </label>
-              <div className="flex items-center gap-5">
+              <div className="flex flex-col xs:flex-row items-start xs:items-center gap-4 sm:gap-5">
                 <div className="relative w-16 h-16 rounded-full overflow-hidden bg-black border border-white/20 flex-shrink-0 flex items-center justify-center">
                   {userProfile.avatarUrl ? (
-                    <Image src={userProfile.avatarUrl} alt="Avatar" fill unoptimized className="object-cover" />
+                    <Image src={userProfile.avatarUrl} alt="Avatar" fill unoptimized={userProfile.avatarUrl.startsWith('data:')} className="object-cover" />
                   ) : (
                     <User className="w-7 h-7 text-[#50505a]" />
                   )}
                 </div>
 
-                <div className="space-y-2 flex-1">
+                <div className="space-y-2.5 flex-1 w-full min-w-0">
                   <input
                     type="file"
                     ref={avatarInputRef}
@@ -1362,11 +1381,11 @@ export default function AdminPage() {
                     accept="image/*"
                     className="hidden"
                   />
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       onClick={() => avatarInputRef.current?.click()}
-                      className="px-4 py-2 rounded-full bg-[#16161d] border border-white/[0.1] hover:border-white/30 text-xs font-mono text-zinc-200 transition-colors flex items-center gap-1.5"
+                      className="h-9 px-4 rounded-full bg-[#16161d] border border-white/[0.1] hover:border-white/30 text-xs font-mono text-zinc-200 transition-colors inline-flex items-center gap-1.5"
                     >
                       <UploadCloud className="w-3.5 h-3.5" />
                       <span>Subir Foto</span>
@@ -1375,7 +1394,7 @@ export default function AdminPage() {
                       <button
                         type="button"
                         onClick={() => setUserProfile((prev) => ({ ...prev, avatarUrl: '' }))}
-                        className="px-3 py-2 rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono text-[#8c8c96] hover:text-red-400"
+                        className="h-9 px-3.5 rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono text-[#8c8c96] hover:text-red-400 transition-colors"
                       >
                         Quitar
                       </button>

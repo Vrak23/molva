@@ -26,11 +26,11 @@ export function AmbientGlow({ color, imageUrl, opacity = 0.35 }: AmbientGlowProp
   }, [color, imageUrl]);
 
   return (
-    <div 
-      aria-hidden="true" 
+    <div
+      aria-hidden="true"
       className="ambient-glow"
       style={{
-        backgroundColor: activeColor,
+        background: `radial-gradient(ellipse at 50% 35%, ${activeColor} 0%, transparent 70%)`,
         opacity: opacity,
       }}
     />
