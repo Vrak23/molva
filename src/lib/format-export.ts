@@ -120,3 +120,13 @@ export function getDisplayTitle(playlist: Playlist): string {
   }
   return playlist.title || 'Sin título';
 }
+
+export function formatFirstPlayedEs(raw?: string): string {
+  if (!raw) return '';
+  const d = new Date(raw);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString('es-ES', {
+    month: 'short',
+    year: 'numeric',
+  });
+}

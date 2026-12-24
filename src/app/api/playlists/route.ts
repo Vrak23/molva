@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { isRequestAuthenticated } from '@/lib/auth';
+import {
+  buildListenArtworkIndex,
+  mergeDraftIntoCuratorRow,
+  resolveTrackArtwork,
+} from '@/lib/tune-tracker';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
@@ -8,7 +13,10 @@ const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-function getSupabase() {
+function getSupabase(useDefault = false) {
+  if (useDefault) {
+    return createClient(DEFAULT_SUPABASE_URL, DEFAULT_ANON_KEY);
+  }
   const envUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim().replace(/^["']|["']$/g, '');
   const envKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim().replace(/^["']|["']$/g, '');
 
@@ -42,6 +50,11 @@ function sanitizeRowForPublic(row: any) {
       duration_ms: 0,
       plays: 0,
       notes: '',
+      cover_url: '',
+      first: '',
+      isSurgeOrPeak: false,
+      isPastYear: false,
+      isFromPastStage: false,
       is_tba: true,
       is_single: false,
       is_featured: false,
@@ -67,34 +80,75 @@ export async function GET(req: NextRequest) {
     const isAdmin = isRequestAuthenticated(req);
     let supabase = getSupabase();
 
-    let { data: rows, error } = await supabase
-      .from('spotitracker_curator')
-      .select('*')
-      .order('updated_at', { ascending: false });
+    let [curatorRes, profileRes, listensRes] = await Promise.all([
+      supabase.from('spotitracker_curator').select('*').order('updated_at', { ascending: false }),
+      supabase.from('spotitracker_profile').select('state').eq('id', 'default').maybeSingle(),
+      supabase
+        .from('spotitracker_listens')
+        .select('spotify_track_id,track_name,artist_name,image_url')
+        .not('image_url', 'is', null)
+        .order('played_at', { ascending: false })
+        .limit(1500),
+    ]);
 
     // Si la clave del entorno de Vercel falló por "Invalid API key", reintentar con la clave pública verificada
-    if (error && (error.message.includes('Invalid API key') || error.code === 'PGRST301')) {
+    if (curatorRes.error && (curatorRes.error.message.includes('Invalid API key') || curatorRes.error.code === 'PGRST301')) {
       console.warn('Clave de Supabase en Vercel inválida, aplicando clave de respaldo garantizada.');
-      supabase = createClient(DEFAULT_SUPABASE_URL, DEFAULT_ANON_KEY);
-      const retry = await supabase
-        .from('spotitracker_curator')
-        .select('*')
-        .order('updated_at', { ascending: false });
-      rows = retry.data;
-      error = retry.error;
+      supabase = getSupabase(true);
+      [curatorRes, profileRes, listensRes] = await Promise.all([
+        supabase.from('spotitracker_curator').select('*').order('updated_at', { ascending: false }),
+        supabase.from('spotitracker_profile').select('state').eq('id', 'default').maybeSingle(),
+        supabase
+          .from('spotitracker_listens')
+          .select('spotify_track_id,track_name,artist_name,image_url')
+          .not('image_url', 'is', null)
+          .order('played_at', { ascending: false })
+          .limit(1500),
+      ]);
     }
 
-    if (error) {
-      console.error('Error obteniendo spotitracker_curator en /api/playlists:', error);
+    if (curatorRes.error) {
+      console.error('Error obteniendo spotitracker_curator en /api/playlists:', curatorRes.error);
       return NextResponse.json(
-        { success: false, error: error.message },
+        { success: false, error: curatorRes.error.message },
         { status: 500 }
       );
     }
 
+    const draftsMap = profileRes.data?.state?.curatorDrafts || {};
+    const artworkIndex = buildListenArtworkIndex(listensRes.data || []);
+
+    const enrichedRows = (curatorRes.data || []).map((row: any) => {
+      const molva = row?.settings?.molva || {};
+      const draftKey = molva.source_draft_key;
+      const status = molva.status || 'published';
+
+      // Sincronizar en vivo con el borrador de Tune Tracker cuando está en Estudio o es un lanzamiento Anunciado
+      let nextRow = row;
+      if (draftKey && draftsMap[draftKey] && (isAdmin || status === 'announced')) {
+        nextRow = mergeDraftIntoCuratorRow(row, draftsMap[draftKey]);
+      }
+
+      // Enriquecer cada pista no-TBA con su carátula de spotitracker_listens
+      const tracks = Array.isArray(nextRow.selected_tracks) ? nextRow.selected_tracks : [];
+      const tracksWithArt = tracks.map((t: any, idx: number) => {
+        const trackId = t.id || t.uri || `track-${nextRow.id}-${idx + 1}`;
+        const meta = molva.trackMeta?.[trackId] || {};
+        const isTba = Boolean(t.is_tba || meta.is_tba);
+        if (isTba) return t;
+        const cover = resolveTrackArtwork(t, artworkIndex);
+        return cover ? { ...t, cover_url: cover } : t;
+      });
+
+      return {
+        ...nextRow,
+        selected_tracks: tracksWithArt,
+      };
+    });
+
     const filteredRows = isAdmin
-      ? (rows || [])
-      : (rows || [])
+      ? enrichedRows
+      : enrichedRows
           .filter((row: any) => row?.settings?.molva?.status !== 'draft')
           .map(sanitizeRowForPublic);
 

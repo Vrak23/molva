@@ -19,6 +19,11 @@ export interface Track {
   single_release_date?: string;
   is_tba?: boolean; // Pista por anunciar / oculta en álbumes anunciados
   is_featured?: boolean; // Pista clave / destacada
+  // Enriquecimiento desde Tune Tracker
+  cover_url?: string;
+  first_played?: string;
+  is_surge_or_peak?: boolean;
+  is_past_stage?: boolean;
 }
 
 export interface Playlist {
@@ -37,7 +42,9 @@ export interface Playlist {
   status?: ReleaseStatus;
   expected_release_label?: string; // Ej: "Verano 2027", "Por confirmar"
   hide_title_tba?: boolean; // Ocultar título real públicamente mientras está anunciado
+  use_collage_cover?: boolean; // Mostrar collage 2x2 automático en lugar de Portada TBA si no hay cover_url
   featured_track_id?: string;
+  source_draft_key?: string; // Ej: "2027-1" vinculado a spotitracker_profile.state.curatorDrafts
 
   // Metadatos de Lanzamiento tipo Álbum / Semestral
   release_date: string; // Fecha de creación / lanzamiento (YYYY-MM-DD o ISO)

@@ -16,6 +16,9 @@ import {
 } from '@/lib/format-export';
 import { AdminTrackEditor } from '@/components/AdminTrackEditor';
 import { SpotifyDiffModal, SpotifyDiffPreview } from '@/components/SpotifyDiffModal';
+import { TuneTrackerDraftModal, TuneTrackerDraftItem } from '@/components/TuneTrackerDraftModal';
+import { PlaylistArtwork } from '@/components/PlaylistArtwork';
+import { isCycleClosed } from '@/lib/tune-tracker';
 import {
   User,
   Disc,
@@ -102,6 +105,7 @@ export default function AdminPage() {
   const [saving, setSaving] = useState(false);
   const [importingSpotify, setImportingSpotify] = useState(false);
   const [spotifyDiff, setSpotifyDiff] = useState<SpotifyDiffPreview | null>(null);
+  const [tuneTrackerModalOpen, setTuneTrackerModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState('');
 
@@ -317,6 +321,8 @@ export default function AdminPage() {
       status: presetStatus,
       expected_release_label: presetStatus === 'announced' ? 'Por confirmar' : '',
       hide_title_tba: false,
+      use_collage_cover: false,
+      source_draft_key: '',
       target_count: presetStatus === 'announced' ? 12 : 0,
       release_date: timestamp.split('T')[0],
       release_type: presetStatus === 'announced' ? 'LP' : 'Semestral',
@@ -338,6 +344,80 @@ export default function AdminPage() {
     setInitialSnapshot(JSON.stringify({ ...created, tagInput: nextTagInput }));
     setIsFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  // Importar o abrir un borrador de Tune Tracker (curatorDrafts)
+  const handleSelectTuneTrackerDraft = (draft: TuneTrackerDraftItem) => {
+    setTuneTrackerModalOpen(false);
+
+    if (draft.linkedPlaylist) {
+      const existing = playlists.find(p => p.id === draft.linkedPlaylist!.id);
+      if (existing) {
+        handleEdit(existing);
+        showNotification(`Abriendo lanzamiento vinculado al ciclo ${draft.cycleKey}.`);
+        return;
+      }
+    }
+
+    const now = new Date();
+    const timestamp = now.toISOString();
+    const periodStr = draft.half === '1'
+      ? `1 Ene — 20 May ${draft.year}`
+      : `1 Jun — 20 Nov ${draft.year}`;
+    const newId = `molva-draft-${draft.cycleKey}-${Date.now()}`;
+    const mappedTracks: Track[] = draft.tracks.map((t, idx) => ({
+      ...t,
+      playlist_id: newId,
+      position: idx + 1,
+      notes: '',
+      is_single: false,
+      single_release_date: '',
+      is_tba: false,
+      is_featured: false,
+    }));
+
+    const created: Playlist = {
+      id: newId,
+      slug: slugify(draft.playlistName || `top-${draft.year}-${draft.half}`),
+      title: draft.playlistName || `Top ${draft.year} - ${draft.half === '1' ? '1ra Mitad' : '2da Mitad'}`,
+      description: `Selección curada en Tune Tracker para el ciclo ${periodStr}.`,
+      story: '',
+      cover_url: '',
+      dominant_color: '#262626',
+      spotify_url: '',
+      youtube_url: '',
+      tags: ['TUNE TRACKER', draft.year, `${draft.year}-H${draft.half}`].filter(Boolean),
+      status: 'draft',
+      expected_release_label: periodStr,
+      hide_title_tba: false,
+      use_collage_cover: false,
+      source_draft_key: draft.cycleKey,
+      target_count: draft.targetCount || mappedTracks.length,
+      release_date: timestamp.split('T')[0],
+      release_type: 'Semestral',
+      catalog_number: `TT-${draft.year}-0${draft.half}`,
+      cycle_year: draft.year,
+      cycle_half: draft.half,
+      period_str: periodStr,
+      creator_id: 'Vrak_23',
+      creator_username: 'Vrak_23',
+      creator_name: userProfile.displayName || 'Vrak',
+      creator_avatar: userProfile.avatarUrl || '',
+      created_at: timestamp,
+      updated_at: timestamp,
+      tracks: mappedTracks,
+    };
+
+    const nextTagInput = (created.tags || []).join(', ');
+    setIsCreating(true);
+    setEditingPlaylist(created);
+    setTagInput(nextTagInput);
+    setInitialSnapshot(JSON.stringify({ ...created, tagInput: nextTagInput }));
+    setIsFormOpen(true);
+    showNotification(`Borrador ${draft.cycleKey} importado como borrador privado en Molva.`);
+    if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
   };
 
   // Importar metadatos y canciones desde Spotify (con comparador si ya hay pistas)
@@ -721,6 +801,13 @@ export default function AdminPage() {
         onConfirm={handleConfirmSpotifyDiff}
       />
 
+      {/* Importador de Borradores de Tune Tracker */}
+      <TuneTrackerDraftModal
+        isOpen={tuneTrackerModalOpen}
+        onClose={() => setTuneTrackerModalOpen(false)}
+        onSelectDraft={handleSelectTuneTrackerDraft}
+      />
+
       {/* Notificación Flotante */}
       {statusMessage && (
         <div className="fixed inset-x-4 bottom-4 sm:inset-x-auto sm:bottom-6 sm:right-6 z-50 flex items-center justify-center sm:justify-start gap-2 px-4 py-3 rounded-full bg-white text-black font-mono text-xs font-semibold shadow-2xl animate-fadeIn">
@@ -960,6 +1047,28 @@ export default function AdminPage() {
                 })}
               </div>
 
+              {/* Banner si está vinculado a un borrador vivo de Tune Tracker */}
+              {editingPlaylist.source_draft_key && (
+                <div className="p-3.5 rounded-xl bg-cyan-400/[0.06] border border-cyan-400/25 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs font-mono">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Sparkles className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                    <span className="text-zinc-200 truncate">
+                      Vinculada al borrador <strong className="text-cyan-300">{editingPlaylist.source_draft_key}</strong> de Tune Tracker
+                      {isCycleClosed(editingPlaylist.cycle_year, editingPlaylist.cycle_half)
+                        ? ' • Ciclo cerrado (conteo congelado)'
+                        : ' • Ciclo activo (sincronización automática)'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setEditingPlaylist({ ...editingPlaylist, source_draft_key: '' })}
+                    className="text-[11px] text-[#9a9aa6] hover:text-red-300 underline self-start sm:self-auto flex-shrink-0"
+                  >
+                    Desvincular
+                  </button>
+                </div>
+              )}
+
               {/* Opciones extra cuando está anunciado */}
               {editingPlaylist.status === 'announced' && (
                 <div className="p-4 rounded-xl bg-cyan-400/[0.04] border border-cyan-400/20 space-y-3">
@@ -995,15 +1104,27 @@ export default function AdminPage() {
                     </div>
                   </div>
 
-                  <label className="inline-flex items-center gap-2 text-xs font-mono text-zinc-200 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(editingPlaylist.hide_title_tba)}
-                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, hide_title_tba: e.target.checked })}
-                      className="accent-cyan-400"
-                    />
-                    <span>Ocultar el título real en la vista pública (mostrar &ldquo;Próximo Lanzamiento&rdquo;)</span>
-                  </label>
+                  <div className="flex flex-col gap-2">
+                    <label className="inline-flex items-center gap-2 text-xs font-mono text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingPlaylist.hide_title_tba)}
+                        onChange={(e) => setEditingPlaylist({ ...editingPlaylist, hide_title_tba: e.target.checked })}
+                        className="accent-cyan-400"
+                      />
+                      <span>Ocultar el título real en la vista pública (mostrar &ldquo;Próximo Lanzamiento&rdquo;)</span>
+                    </label>
+
+                    <label className="inline-flex items-center gap-2 text-xs font-mono text-zinc-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(editingPlaylist.use_collage_cover)}
+                        onChange={(e) => setEditingPlaylist({ ...editingPlaylist, use_collage_cover: e.target.checked })}
+                        className="accent-cyan-400"
+                      />
+                      <span>Mostrar collage 2×2 automático si no hay portada propia (en lugar de Portada TBA)</span>
+                    </label>
+                  </div>
                 </div>
               )}
 
@@ -1144,16 +1265,11 @@ export default function AdminPage() {
 
               <div className="flex flex-col sm:flex-row gap-6 items-start">
                 <div className="relative aspect-square w-40 sm:w-44 rounded-xl overflow-hidden bg-[#060608] border border-white/[0.12] flex-shrink-0 flex items-center justify-center shadow-2xl">
-                  {editingPlaylist.cover_url ? (
-                    <Image src={editingPlaylist.cover_url} alt="Portada" fill unoptimized className="object-cover" />
-                  ) : (
-                    <div className="text-center space-y-1.5">
-                      <Disc className="w-10 h-10 text-[#3a3a44] mx-auto" />
-                      {editingPlaylist.status === 'announced' && (
-                        <span className="block text-[10px] font-mono uppercase tracking-widest text-cyan-300/70">TBA</span>
-                      )}
-                    </div>
-                  )}
+                  <PlaylistArtwork
+                    playlist={editingPlaylist}
+                    hoverScale={false}
+                    sizes="176px"
+                  />
                 </div>
 
                 <div className="space-y-4 flex-1 w-full">
@@ -1410,6 +1526,14 @@ export default function AdminPage() {
               </button>
               <button
                 type="button"
+                onClick={() => setTuneTrackerModalOpen(true)}
+                className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-full bg-[#0d0d12] border border-cyan-400/25 hover:border-cyan-400/55 text-xs font-mono text-cyan-200 hover:text-white transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-cyan-400" />
+                <span>Borrador Tune Tracker</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => exportCatalogJson(playlists)}
                 className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#a0a0aa] hover:text-white transition-colors whitespace-nowrap"
                 title="Descargar respaldo JSON del catálogo"
@@ -1431,7 +1555,7 @@ export default function AdminPage() {
 
           {/* Filtros de estado en Estudio */}
           {playlists.length > 0 && (
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               {([
                 { key: 'ALL', label: `Todas (${counts.all})` },
                 { key: 'published', label: `Publicadas (${counts.published})` },
@@ -1476,11 +1600,12 @@ export default function AdminPage() {
                   >
                     <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
                       <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black border border-white/10 flex-shrink-0 flex items-center justify-center">
-                        {playlist.cover_url ? (
-                          <Image src={playlist.cover_url} alt="Cover" fill unoptimized={playlist.cover_url.startsWith('data:')} className="object-cover" />
-                        ) : (
-                          <Disc className={`w-7 h-7 ${status === 'announced' ? 'text-cyan-400/60' : 'text-[#454550]'}`} />
-                        )}
+                        <PlaylistArtwork
+                          playlist={playlist}
+                          compact
+                          hoverScale={false}
+                          sizes="64px"
+                        />
                       </div>
 
                       <div className="min-w-0 flex-1 space-y-1">
@@ -1499,6 +1624,11 @@ export default function AdminPage() {
                           <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white">
                             {playlist.release_type || 'Semestral'}
                           </span>
+                          {playlist.source_draft_key && (
+                            <span className="px-2 py-0.5 rounded-full bg-cyan-400/10 border border-cyan-400/25 text-cyan-300">
+                              Sync {playlist.source_draft_key}
+                            </span>
+                          )}
                           {playlist.expected_release_label && status === 'announced' && (
                             <span className="text-cyan-300/80 truncate">{playlist.expected_release_label}</span>
                           )}

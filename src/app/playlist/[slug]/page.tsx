@@ -9,11 +9,11 @@ import { getPlaylists } from '@/lib/supabase';
 import { AmbientGlow } from '@/components/AmbientGlow';
 import { TrackItem } from '@/components/TrackItem';
 import { ArtworkModal } from '@/components/ArtworkModal';
+import { PlaylistArtwork } from '@/components/PlaylistArtwork';
 import { formatLocalDateEs, getDisplayTitle } from '@/lib/format-export';
 import {
   ArrowLeft,
   ArrowRight,
-  Disc,
   Maximize2,
   BookOpen,
   Share2,
@@ -116,6 +116,7 @@ export default function PlaylistDetailPage() {
   const showPlaysColumn = revealedTracks.some(t => typeof t.plays === 'number' && t.plays > 0);
   const showDurationColumn = revealedTracks.some(t => Boolean(t.duration_ms));
   const showNotesColumn = revealedTracks.some(t => Boolean(t.notes && t.notes.trim().length > 0));
+  const showCovers = revealedTracks.some(t => Boolean(t.cover_url));
 
   const sortedTracks = [...rawTracks].map((t, idx) => ({ ...t, position: idx + 1 }));
   if (trackSort === 'plays') {
@@ -200,49 +201,25 @@ export default function PlaylistDetailPage() {
 
       {/* Cabecera Estilo Tidal Album Hero */}
       <section className="flex flex-col md:flex-row items-center md:items-end gap-6 lg:gap-9 pb-6 sm:pb-8 border-b border-white/[0.08]">
-        {/* Portada Principal */}
+        {/* Portada Principal (personalizada, TBA o collage 2x2) */}
         <div className={`group relative w-44 h-44 sm:w-52 sm:h-52 lg:w-60 lg:h-60 rounded-xl overflow-hidden bg-[#101015] border shadow-[0_20px_50px_rgba(0,0,0,0.8)] flex-shrink-0 ${
           isAnnounced ? 'border-cyan-400/30' : 'border-white/[0.12]'
         }`}>
-          {playlist.cover_url ? (
-            <>
-              <Image
-                src={playlist.cover_url}
-                alt={displayTitle}
-                fill
-                priority
-                unoptimized={playlist.cover_url.startsWith('data:')}
-                sizes="(max-width: 640px) 176px, (max-width: 1024px) 208px, 240px"
-                className="object-cover transition-transform duration-700 ease-out group-hover:scale-105"
-              />
-              <button
-                type="button"
-                onClick={() => setArtworkOpen(true)}
-                className="absolute bottom-3 right-3 p-2 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity"
-                title="Expandir artwork"
-                aria-label="Expandir artwork"
-              >
-                <Maximize2 className="w-3.5 h-3.5" />
-              </button>
-            </>
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center text-[#555560] space-y-2.5 bg-[#0a0a0f] p-4 text-center">
-              {isAnnounced ? (
-                <>
-                  <div className="w-12 h-12 rounded-full border border-dashed border-cyan-400/40 flex items-center justify-center bg-cyan-400/[0.05]">
-                    <Sparkles className="w-5 h-5 text-cyan-400/80" />
-                  </div>
-                  <span className="text-[11px] font-mono uppercase tracking-[0.25em] text-cyan-300/90 font-semibold">
-                    Portada TBA
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Disc className="w-14 h-14 text-[#33333d]" />
-                  <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#707080]">Tune Tracker</span>
-                </>
-              )}
-            </div>
+          <PlaylistArtwork
+            playlist={playlist}
+            priority
+            sizes="(max-width: 640px) 176px, (max-width: 1024px) 208px, 240px"
+          />
+          {playlist.cover_url && (
+            <button
+              type="button"
+              onClick={() => setArtworkOpen(true)}
+              className="absolute bottom-3 right-3 p-2 rounded-full bg-black/80 backdrop-blur-md border border-white/20 text-white opacity-90 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity z-10"
+              title="Expandir artwork"
+              aria-label="Expandir artwork"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+            </button>
           )}
         </div>
 
@@ -409,6 +386,7 @@ export default function PlaylistDetailPage() {
             {/* Cabecera de Columnas */}
             <div className="flex items-center gap-2.5 sm:gap-3.5 px-2.5 sm:px-3.5 pb-2.5 pt-1 border-b border-white/[0.06] text-[10px] sm:text-[11px] font-mono uppercase tracking-wider text-[#6e6e78]">
               <span className="w-6 text-right flex-shrink-0">#</span>
+              {showCovers && <span className="w-9 flex-shrink-0" aria-hidden="true" />}
               <span className="flex-1 min-w-0">Título / Artista</span>
               {showPlaysColumn && (
                 <span className="w-14 sm:w-20 text-right flex-shrink-0">Streams</span>
@@ -432,6 +410,7 @@ export default function PlaylistDetailPage() {
                     showPlays={showPlaysColumn}
                     showDuration={showDurationColumn}
                     showNotesColumn={showNotesColumn}
+                    showCovers={showCovers}
                     isTopStreamed={maxPlays > 0 && !track.is_tba && track.plays === maxPlays}
                   />
                 ))}

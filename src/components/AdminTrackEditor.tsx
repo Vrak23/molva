@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Playlist, Track } from '@/types';
 import { formatDurationMs, parseDurationToMs } from '@/lib/format-export';
 import {
@@ -14,7 +15,10 @@ import {
   SlidersHorizontal,
   Play,
   Disc3,
+  Disc,
   Check,
+  TrendingUp,
+  History,
 } from 'lucide-react';
 
 interface AdminTrackEditorProps {
@@ -198,14 +202,14 @@ export function AdminTrackEditor({
                   isDragOver
                     ? 'bg-cyan-400/10 border-t-2 border-cyan-400'
                     : track.is_tba
-                      ? 'bg-[#09090d]/80'
+                      ? 'bg-[#09090d]/85'
                       : 'hover:bg-white/[0.02]'
                 }`}
               >
                 {/* Fila principal compacta */}
                 <div className="flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-3">
-                  {/* Handle + # + info */}
-                  <div className="flex items-center gap-2 min-w-0 lg:w-[40%]">
+                  {/* Handle + # + mini-portada + info */}
+                  <div className="flex items-center gap-2 min-w-0 lg:w-[42%]">
                     <span
                       className="text-[#4d4d58] hover:text-zinc-300 cursor-grab active:cursor-grabbing flex-shrink-0 hidden sm:inline-flex"
                       title="Arrastrar para reordenar"
@@ -217,14 +221,24 @@ export function AdminTrackEditor({
                       {String(idx + 1).padStart(2, '0')}
                     </span>
 
+                    <div className="relative w-8 h-8 rounded bg-[#101016] border border-white/[0.08] flex-shrink-0 flex items-center justify-center overflow-hidden">
+                      {track.cover_url ? (
+                        <Image src={track.cover_url} alt="" fill unoptimized className="object-cover" />
+                      ) : track.is_tba ? (
+                        <Lock className="w-3.5 h-3.5 text-[#5c5c68]" />
+                      ) : (
+                        <Disc className="w-3.5 h-3.5 text-[#3e3e48]" />
+                      )}
+                    </div>
+
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5 flex-wrap">
-                        <p className={`text-xs font-semibold truncate pr-1 ${track.is_tba ? 'text-[#8c8c96] italic' : 'text-white'}`}>
+                        <p className={`text-xs font-semibold truncate pr-1 ${track.is_tba ? 'text-[#a0a0ac] italic' : 'text-white'}`}>
                           {track.title || (track.is_tba ? 'Pista por anunciar' : 'Sin título')}
                         </p>
                         {track.is_tba && (
-                          <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/[0.1] text-[9px] font-mono uppercase text-zinc-400">
-                            TBA
+                          <span className="px-1.5 py-0.5 rounded bg-white/[0.06] border border-white/[0.1] text-[9px] font-mono uppercase text-zinc-300">
+                            TBA (Oculta)
                           </span>
                         )}
                         {track.is_single && !track.is_tba && (
@@ -238,6 +252,18 @@ export function AdminTrackEditor({
                             Clave
                           </span>
                         )}
+                        {track.is_surge_or_peak && (
+                          <span className="px-1.5 py-0.5 rounded bg-emerald-500/12 border border-emerald-500/25 text-[9px] font-mono uppercase text-emerald-300 inline-flex items-center gap-0.5">
+                            <TrendingUp className="w-2.5 h-2.5" />
+                            Pico
+                          </span>
+                        )}
+                        {track.is_past_stage && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[9px] font-mono uppercase text-amber-300 inline-flex items-center gap-0.5">
+                            <History className="w-2.5 h-2.5" />
+                            Rescatada
+                          </span>
+                        )}
                         {duplicateIn && (
                           <span className="px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[9px] font-mono text-amber-300">
                             Ya en &ldquo;{duplicateIn}&rdquo;
@@ -245,13 +271,12 @@ export function AdminTrackEditor({
                         )}
                       </div>
                       <p className="text-[11px] text-[#8c8c96] truncate">
-                        {track.is_tba
-                          ? 'Oculta en la vista pública hasta ser revelada'
-                          : `${track.artist || 'Artista sin definir'}${track.album ? ` • ${track.album}` : ''}`}
+                        {track.artist || (track.is_tba ? 'TBA' : 'Artista sin definir')}
+                        {track.album ? ` • ${track.album}` : ''}
                       </p>
                     </div>
 
-                    {!track.is_tba && track.plays !== undefined && track.plays > 0 && (
+                    {track.plays !== undefined && track.plays > 0 && (
                       <div className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#121217] border border-white/[0.08] text-[10px] font-mono text-zinc-300 tabular-nums">
                         <Play className="w-2.5 h-2.5 text-cyan-400 fill-cyan-400" />
                         <span>{track.plays}</span>
@@ -261,23 +286,34 @@ export function AdminTrackEditor({
 
                   {/* Nota rápida */}
                   <div className="flex-1 min-w-0">
-                    {!track.is_tba ? (
-                      <input
-                        type="text"
-                        placeholder="Nota curatorial rápida..."
-                        value={track.notes || ''}
-                        onChange={(e) => updateTrack(idx, { notes: e.target.value })}
-                        className="w-full h-9 px-3 bg-[#0c0c10] border border-white/[0.08] rounded-lg text-xs text-zinc-200 placeholder-[#555560] focus:outline-none focus:border-cyan-400/80 font-sans italic"
-                      />
-                    ) : (
-                      <div className="h-9 px-3 rounded-lg bg-[#0c0c10]/60 border border-dashed border-white/[0.06] flex items-center text-[11px] font-mono text-[#5d5d68]">
-                        Puedes editar el título real y quitar TBA cuando salga.
-                      </div>
-                    )}
+                    <input
+                      type="text"
+                      placeholder={track.is_tba ? 'Nota interna (visible al revelar)...' : 'Nota curatorial rápida...'}
+                      value={track.notes || ''}
+                      onChange={(e) => updateTrack(idx, { notes: e.target.value })}
+                      className="w-full h-9 px-3 bg-[#0c0c10] border border-white/[0.08] rounded-lg text-xs text-zinc-200 placeholder-[#555560] focus:outline-none focus:border-cyan-400/80 font-sans italic"
+                    />
                   </div>
 
                   {/* Acciones por pista */}
                   <div className="flex items-center justify-end gap-1 flex-shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => updateTrack(idx, {
+                        is_tba: !track.is_tba,
+                        ...(!track.is_tba ? { is_single: false, is_featured: false } : {}),
+                      })}
+                      title={track.is_tba ? 'Revelar al público (quitar TBA)' : 'Ocultar al público (marcar TBA)'}
+                      className={`h-8 px-2 rounded-lg border text-[10px] font-mono uppercase transition-colors inline-flex items-center gap-1 ${
+                        track.is_tba
+                          ? 'bg-amber-400/15 border-amber-400/40 text-amber-300'
+                          : 'bg-[#101016] border-white/[0.08] text-[#8c8c96] hover:text-white'
+                      }`}
+                    >
+                      <Lock className="w-3 h-3" />
+                      <span className="hidden xl:inline">TBA</span>
+                    </button>
+
                     <button
                       type="button"
                       onClick={() => updateTrack(idx, { is_single: !track.is_single, is_tba: false })}

@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { Track } from '@/types';
-import { ChevronDown, ChevronUp, FileText, Play, Lock, Star } from 'lucide-react';
-import { formatLocalDateEs } from '@/lib/format-export';
+import { ChevronDown, ChevronUp, FileText, Play, Lock, Star, Disc, TrendingUp, History } from 'lucide-react';
+import { formatFirstPlayedEs, formatLocalDateEs } from '@/lib/format-export';
 
 interface TrackItemProps {
   track: Track;
@@ -11,6 +12,7 @@ interface TrackItemProps {
   showPlays?: boolean;
   showDuration?: boolean;
   showNotesColumn?: boolean;
+  showCovers?: boolean;
   isTopStreamed?: boolean;
 }
 
@@ -20,6 +22,7 @@ export function TrackItem({
   showPlays = false,
   showDuration = false,
   showNotesColumn = false,
+  showCovers = true,
   isTopStreamed = false,
 }: TrackItemProps) {
   const [isOpen, setIsOpen] = useState(Boolean(track.notes));
@@ -35,7 +38,7 @@ export function TrackItem({
 
   const displayPos = track.position || index + 1;
 
-  // Fila de pista por anunciar (TBA) tipo pre-save de álbum
+  // Fila de pista por anunciar (TBA)
   if (track.is_tba) {
     return (
       <div className="py-2.5 px-2.5 sm:px-3.5 rounded-lg opacity-55 select-none">
@@ -44,16 +47,19 @@ export function TrackItem({
             {String(displayPos).padStart(2, '0')}
           </div>
 
-          <div className="min-w-0 flex-1 flex items-center gap-2">
-            <Lock className="w-3 h-3 text-[#5e5e6a] flex-shrink-0" />
-            <div className="min-w-0">
-              <p className="text-[13px] sm:text-sm font-medium text-[#7e7e8a] italic truncate pr-1">
-                Pista por anunciar
-              </p>
-              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#555562]">
-                TBA
-              </p>
+          {showCovers && (
+            <div className="w-9 h-9 rounded-md bg-[#0a0a0f] border border-dashed border-white/[0.1] flex items-center justify-center flex-shrink-0">
+              <Lock className="w-3.5 h-3.5 text-[#5e5e6a]" />
             </div>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <p className="text-[13px] sm:text-sm font-medium text-[#7e7e8a] italic truncate pr-1">
+              Pista por anunciar
+            </p>
+            <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#555562]">
+              TBA
+            </p>
           </div>
 
           {showPlays && (
@@ -80,6 +86,7 @@ export function TrackItem({
   const singleDate = track.single_release_date
     ? formatLocalDateEs(track.single_release_date, undefined, 'short')
     : '';
+  const firstPlayedLabel = formatFirstPlayedEs(track.first_played);
 
   return (
     <div
@@ -101,10 +108,28 @@ export function TrackItem({
           )}
         </div>
 
-        {/* Título, Badges, Artista y Álbum */}
+        {/* Mini-portada desde Tune Tracker (spotitracker_listens) */}
+        {showCovers && (
+          <div className="relative w-9 h-9 rounded-md overflow-hidden bg-[#101016] border border-white/[0.08] flex-shrink-0 flex items-center justify-center">
+            {track.cover_url ? (
+              <Image
+                src={track.cover_url}
+                alt={track.album || track.title}
+                fill
+                unoptimized
+                sizes="36px"
+                className="object-cover"
+              />
+            ) : (
+              <Disc className="w-4 h-4 text-[#3e3e48]" />
+            )}
+          </div>
+        )}
+
+        {/* Título, Micro-etiquetas, Artista y Álbum */}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 min-w-0">
-            <h4 className="text-[13px] sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors leading-snug">
+          <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+            <h4 className="text-[13px] sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors leading-snug max-w-full">
               {track.title}
             </h4>
 
@@ -126,6 +151,26 @@ export function TrackItem({
                 <span className="hidden xs:inline">Clave</span>
               </span>
             )}
+
+            {track.is_surge_or_peak && (
+              <span
+                title="Pico de escucha en el ciclo (Tune Tracker)"
+                className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-500/12 border border-emerald-500/25 text-[9px] font-mono uppercase tracking-wider text-emerald-300 flex-shrink-0"
+              >
+                <TrendingUp className="w-2.5 h-2.5" />
+                <span>Pico</span>
+              </span>
+            )}
+
+            {track.is_past_stage && (
+              <span
+                title="Rescatada de una etapa o año anterior (Tune Tracker)"
+                className="hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/25 text-[9px] font-mono uppercase tracking-wider text-amber-300 flex-shrink-0"
+              >
+                <History className="w-2.5 h-2.5" />
+                <span>Rescatada</span>
+              </span>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#8c8c96] truncate mt-0.5">
@@ -141,6 +186,14 @@ export function TrackItem({
                 <span className="text-[#454550] flex-shrink-0 hidden sm:inline">•</span>
                 <span className="text-cyan-300/75 font-mono text-[10px] flex-shrink-0 hidden sm:inline">
                   {singleDate}
+                </span>
+              </>
+            )}
+            {firstPlayedLabel && (
+              <>
+                <span className="text-[#454550] flex-shrink-0 hidden md:inline">•</span>
+                <span className="text-[#5e5e6a] font-mono text-[10px] flex-shrink-0 hidden md:inline">
+                  Desc. {firstPlayedLabel}
                 </span>
               </>
             )}
@@ -205,7 +258,7 @@ export function TrackItem({
 
       {/* Bloque Desplegable de Notas del Curador */}
       {hasNotes && isOpen && (
-        <div className="mt-2.5 ml-2 sm:ml-[38px] pl-3.5 pr-3.5 py-2.5 border-l-2 border-cyan-400/75 bg-[#08080c] rounded-r-xl border-y border-r border-white/[0.05]">
+        <div className={`mt-2.5 ml-2 ${showCovers ? 'sm:ml-[86px]' : 'sm:ml-[38px]'} pl-3.5 pr-3.5 py-2.5 border-l-2 border-cyan-400/75 bg-[#08080c] rounded-r-xl border-y border-r border-white/[0.05]`}>
           <div className="text-[10px] font-mono uppercase tracking-[0.16em] text-cyan-400 mb-1 flex items-center gap-1.5 font-semibold">
             <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_6px_rgba(0,240,255,0.6)]" />
             <span>Memoria Curatorial</span>

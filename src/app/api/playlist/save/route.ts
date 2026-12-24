@@ -66,6 +66,11 @@ function mapTracksForTuneTracker(tracks: Track[] = [], existingTracks: any[] = [
       single_release_date: t.single_release_date || '',
       is_tba: Boolean(t.is_tba),
       is_featured: Boolean(t.is_featured),
+      cover_url: t.cover_url ?? existing.cover_url ?? '',
+      first: t.first_played ?? existing.first ?? '',
+      isSurgeOrPeak: Boolean(t.is_surge_or_peak ?? existing.isSurgeOrPeak),
+      isPastYear: Boolean(t.is_past_stage ?? existing.isPastYear),
+      isFromPastStage: Boolean(t.is_past_stage ?? existing.isFromPastStage),
     };
   });
 }
@@ -193,7 +198,9 @@ export async function POST(req: NextRequest) {
         status: resolvedStatus,
         expected_release_label: playlist.expected_release_label || '',
         hide_title_tba: resolvedStatus === 'announced' ? Boolean(playlist.hide_title_tba) : false,
+        use_collage_cover: Boolean(playlist.use_collage_cover),
         featured_track_id: featuredTrackId,
+        source_draft_key: playlist.source_draft_key || '',
         trackNotes: trackNotesMap,
         trackMeta: trackMetaMap,
         synced_at: new Date().toISOString(),

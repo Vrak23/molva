@@ -4,8 +4,9 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { Playlist } from '@/types';
-import { Disc, Calendar, User, Play, Sparkles, Lock } from 'lucide-react';
+import { Disc, Calendar, User, Play, Lock } from 'lucide-react';
 import { formatLocalDateEs, getDisplayTitle } from '@/lib/format-export';
+import { PlaylistArtwork } from '@/components/PlaylistArtwork';
 
 interface PlaylistCardProps {
   playlist: Playlist;
@@ -54,44 +55,15 @@ export function PlaylistCard({ playlist }: PlaylistCardProps) {
         }}
       />
 
-      {/* Portada / Artwork */}
+      {/* Portada / Artwork (personalizada, TBA o collage 2x2) */}
       <Link
         href={`/playlist/${playlist.slug}`}
         className="relative aspect-square w-full bg-[#14141a] overflow-hidden border-b border-white/[0.06] block flex-shrink-0"
       >
-        {playlist.cover_url ? (
-          <Image
-            src={playlist.cover_url}
-            alt={displayTitle}
-            fill
-            unoptimized={playlist.cover_url.startsWith('data:')}
-            sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
-            className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center bg-[#0a0a0f] text-[#555560] space-y-2.5 p-4 text-center">
-            {isAnnounced ? (
-              <>
-                <div className="w-12 h-12 rounded-full border border-dashed border-cyan-400/35 flex items-center justify-center bg-cyan-400/[0.05]">
-                  <Sparkles className="w-5 h-5 text-cyan-400/80" />
-                </div>
-                <span className="text-[11px] font-mono uppercase tracking-[0.26em] text-cyan-300/90 font-semibold">
-                  Portada TBA
-                </span>
-                {playlist.expected_release_label && (
-                  <span className="text-[10px] font-mono text-[#7c7c8a]">
-                    {playlist.expected_release_label}
-                  </span>
-                )}
-              </>
-            ) : (
-              <>
-                <Disc className="w-12 h-12 text-[#3a3a44]" />
-                <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#707080]">Tune Tracker</span>
-              </>
-            )}
-          </div>
-        )}
+        <PlaylistArtwork
+          playlist={playlist}
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, (max-width: 1280px) 33vw, 25vw"
+        />
 
         {/* Badges de estado */}
         {(isAnnounced || isDraft) && (

@@ -83,6 +83,10 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
       single_release_date: localTrack?.single_release_date || t.single_release_date || meta.single_release_date || '',
       is_tba: Boolean(localTrack?.is_tba ?? t.is_tba ?? meta.is_tba),
       is_featured: Boolean(localTrack?.is_featured ?? t.is_featured ?? meta.is_featured ?? (mergedMeta.featured_track_id && mergedMeta.featured_track_id === trackId)),
+      cover_url: localTrack?.cover_url || t.cover_url || '',
+      first_played: localTrack?.first_played || t.first_played || t.first || '',
+      is_surge_or_peak: Boolean(localTrack?.is_surge_or_peak ?? t.is_surge_or_peak ?? t.isSurgeOrPeak),
+      is_past_stage: Boolean(localTrack?.is_past_stage ?? t.is_past_stage ?? t.isPastYear ?? t.isFromPastStage),
     };
   });
 
@@ -105,7 +109,9 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     status: resolvedStatus,
     expected_release_label: mergedMeta.expected_release_label || '',
     hide_title_tba: Boolean(mergedMeta.hide_title_tba),
+    use_collage_cover: Boolean(mergedMeta.use_collage_cover),
     featured_track_id: mergedMeta.featured_track_id || '',
+    source_draft_key: mergedMeta.source_draft_key || '',
     release_date: mergedMeta.release_date || (row.updated_at ? row.updated_at.split('T')[0] : new Date().toISOString().split('T')[0]),
     release_type: mergedMeta.release_type || 'Semestral',
     catalog_number: mergedMeta.catalog_number || (cycleYear ? `TT-${cycleYear}-${cycleHalf || '01'}` : 'TT-01'),
