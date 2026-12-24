@@ -201,6 +201,8 @@ export async function POST(req: NextRequest) {
         use_collage_cover: Boolean(playlist.use_collage_cover),
         featured_track_id: featuredTrackId,
         source_draft_key: playlist.source_draft_key || '',
+        range_start: playlist.range_start || '',
+        range_end: playlist.range_end || '',
         trackNotes: trackNotesMap,
         trackMeta: trackMetaMap,
         synced_at: new Date().toISOString(),
@@ -208,6 +210,7 @@ export async function POST(req: NextRequest) {
     };
 
     const isDefaultRow = playlist.id === 'default';
+    const isCompilation = (playlist.release_type || '').toLowerCase().includes('compilaci');
     const derivedCycle = deriveCycleFromReleaseDate(playlist.release_date);
 
     let cycleYear: string | null = null;
@@ -216,7 +219,7 @@ export async function POST(req: NextRequest) {
     if (isDefaultRow) {
       cycleYear = playlist.cycle_year || existingRow?.cycle_year || new Date().getFullYear().toString();
       cycleHalf = playlist.cycle_half || existingRow?.cycle_half || (new Date().getMonth() < 6 ? '1' : '2');
-    } else {
+    } else if (!isCompilation) {
       // Para playlists creadas o importadas en Molva (incluyendo playlists antiguas):
       // nunca asignar automáticamente el ciclo actual para que Tune Tracker marque sus canciones como ya usadas.
       const hasExplicitCycle = typeof playlist.cycle_year === 'string' && playlist.cycle_year.trim() !== '';

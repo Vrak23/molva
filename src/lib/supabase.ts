@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { Playlist, Track, UserProfile } from '@/types';
 import { INITIAL_MOCK_PLAYLISTS } from './mock-data';
 import { getLocalPlaylists, saveLocalPlaylist, deleteLocalPlaylist } from './local-storage-db';
+import { formatRangePeriodLabel, getDefaultRangeForPlaylist } from './tune-tracker-streams';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
@@ -43,11 +44,30 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
   const rawTitle = mergedMeta.title || row.settings?.playlist_name || (row.cycle_year ? `Top ${row.cycle_year} - ${row.cycle_half === '1' ? '1ra Mitad' : '2da Mitad'}` : 'Selección Tune Tracker');
   const slug = mergedMeta.slug || slugify(rawTitle) || row.id || 'tune-tracker-playlist';
 
-  const cycleYear = row.cycle_year || '';
-  const cycleHalf = row.cycle_half || '';
-  const periodStr = cycleYear && cycleHalf
-    ? (cycleHalf === '1' ? `1 Ene — 20 May ${cycleYear}` : `1 Jun — 20 Nov ${cycleYear}`)
-    : 'Periodo Semestral';
+  const releaseType = mergedMeta.release_type || 'Semestral';
+  const isCompilation = releaseType === 'Compilación';
+  const releaseDate = mergedMeta.release_date || (row.updated_at ? row.updated_at.split('T')[0] : new Date().toISOString().split('T')[0]);
+  const cycleYear = isCompilation ? '' : (row.cycle_year || '');
+  const cycleHalf = isCompilation ? '' : (row.cycle_half || '');
+
+  const defaultRange = getDefaultRangeForPlaylist({
+    releaseType,
+    releaseDate,
+    cycleYear,
+    cycleHalf,
+    title: rawTitle,
+  });
+  const rangeStart = mergedMeta.range_start || defaultRange?.range_start || '';
+  const rangeEnd = mergedMeta.range_end || defaultRange?.range_end || '';
+
+  const rangeLabel = formatRangePeriodLabel(rangeStart, rangeEnd);
+  const periodStr = rangeLabel
+    ? rangeLabel
+    : cycleYear && cycleHalf
+      ? (cycleHalf === '1' ? `21 Nov ${Number(cycleYear) - 1} — 20 May ${cycleYear}` : `21 May — 20 Nov ${cycleYear}`)
+      : isCompilation
+        ? 'Compilación Anual'
+        : 'Periodo Semestral';
 
   const defaultDesc = `Selección curada en Tune Tracker para el ciclo ${periodStr}. Generada con historial analítico y curaduría discográfica personal.`;
 
@@ -112,13 +132,15 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     use_collage_cover: Boolean(mergedMeta.use_collage_cover),
     featured_track_id: mergedMeta.featured_track_id || '',
     source_draft_key: mergedMeta.source_draft_key || '',
-    release_date: mergedMeta.release_date || (row.updated_at ? row.updated_at.split('T')[0] : new Date().toISOString().split('T')[0]),
-    release_type: mergedMeta.release_type || 'Semestral',
+    release_date: releaseDate,
+    release_type: releaseType,
     catalog_number: mergedMeta.catalog_number || (cycleYear ? `TT-${cycleYear}-${cycleHalf || '01'}` : 'TT-01'),
     upcoming_album: mergedMeta.upcoming_album || '',
     cycle_year: cycleYear,
     cycle_half: cycleHalf,
     period_str: periodStr,
+    range_start: rangeStart,
+    range_end: rangeEnd,
     target_count: row.target_count || tracks.length,
     creator_id: row.user_id || 'Vrak_23',
     creator_username: 'Vrak_23',
@@ -290,6 +312,8 @@ export async function savePlaylist(playlist: Playlist): Promise<{ success: boole
           dominant_color: playlist.dominant_color,
           release_date: playlist.release_date,
           release_type: playlist.release_type,
+          range_start: playlist.range_start || '',
+          range_end: playlist.range_end || '',
           catalog_number: playlist.catalog_number,
           upcoming_album: playlist.upcoming_album,
           spotify_url: playlist.spotify_url,

@@ -52,10 +52,12 @@ export interface Playlist {
   catalog_number?: string;
   upcoming_album?: string;
 
-  // Metadatos específicos de ciclo de Tune Tracker
+  // Metadatos específicos de ciclo y rango de streams de Tune Tracker
   cycle_year?: string;
   cycle_half?: string;
   period_str?: string;
+  range_start?: string; // YYYY-MM-DD (ej. 2026-12-01)
+  range_end?: string;   // YYYY-MM-DD (ej. 2026-12-15 o 2026-12-20)
   target_count?: number;
 
   // Metadatos del Creador / Curador (Vrak)

@@ -19,6 +19,7 @@ import { SpotifyDiffModal, SpotifyDiffPreview } from '@/components/SpotifyDiffMo
 import { TuneTrackerDraftModal, TuneTrackerDraftItem } from '@/components/TuneTrackerDraftModal';
 import { PlaylistArtwork } from '@/components/PlaylistArtwork';
 import { isCycleClosed } from '@/lib/tune-tracker';
+import { getDefaultRangeForPlaylist, formatRangePeriodLabel } from '@/lib/tune-tracker-streams';
 import {
   User,
   Disc,
@@ -46,20 +47,36 @@ import {
   FileJson,
   FileSpreadsheet,
   FileText,
+  Calendar,
 } from 'lucide-react';
 
 const RELEASE_TYPES: ReleaseType[] = ['Semestral', 'LP', 'EP', 'Compilación', 'Mixtape', 'Single', 'Sesión'];
 
-function deriveCycleFromDate(dateStr?: string): { cycle_year: string; cycle_half: string; period_str: string } | null {
+function deriveCycleFromDate(dateStr?: string): { cycle_year: string; cycle_half: string; period_str: string; range_start: string; range_end: string } | null {
   if (!dateStr) return null;
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(dateStr.trim());
   if (!match) return null;
-  const year = match[1];
+  const yearNum = parseInt(match[1], 10);
   const month = parseInt(match[2], 10);
-  if (isNaN(month) || month < 1 || month > 12) return null;
-  const half = month <= 5 ? '1' : '2';
-  const period_str = half === '1' ? `1 Ene — 20 May ${year}` : `1 Jun — 20 Nov ${year}`;
-  return { cycle_year: year, cycle_half: half, period_str };
+  if (isNaN(yearNum) || isNaN(month) || month < 1 || month > 12) return null;
+
+  let cycleYear = yearNum;
+  let cycleHalf: '1' | '2' = '1';
+  if (month <= 5) {
+    cycleYear = yearNum;
+    cycleHalf = '1';
+  } else if (month <= 11) {
+    cycleYear = yearNum;
+    cycleHalf = '2';
+  } else {
+    cycleYear = yearNum + 1;
+    cycleHalf = '1';
+  }
+
+  const range_start = cycleHalf === '1' ? `${cycleYear - 1}-11-21` : `${cycleYear}-05-21`;
+  const range_end = cycleHalf === '1' ? `${cycleYear}-05-20` : `${cycleYear}-11-20`;
+  const period_str = formatRangePeriodLabel(range_start, range_end);
+  return { cycle_year: String(cycleYear), cycle_half: cycleHalf, period_str, range_start, range_end };
 }
 
 function normalizeTrackKey(title?: string, artist?: string): string {
@@ -104,6 +121,7 @@ export default function AdminPage() {
   const [syncing, setSyncing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [importingSpotify, setImportingSpotify] = useState(false);
+  const [recalculatingStreams, setRecalculatingStreams] = useState(false);
   const [spotifyDiff, setSpotifyDiff] = useState<SpotifyDiffPreview | null>(null);
   const [tuneTrackerModalOpen, setTuneTrackerModalOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -285,9 +303,23 @@ export default function AdminPage() {
 
   // Abrir editor de personalización
   const handleEdit = (playlist: Playlist) => {
+    const defaultRange = getDefaultRangeForPlaylist({
+      releaseType: playlist.release_type,
+      releaseDate: playlist.release_date,
+      cycleYear: playlist.cycle_year,
+      cycleHalf: playlist.cycle_half,
+      title: playlist.title,
+    });
+    const rangeStart = playlist.range_start || defaultRange?.range_start || '';
+    const rangeEnd = playlist.range_end || defaultRange?.range_end || '';
+    const rangeLabel = formatRangePeriodLabel(rangeStart, rangeEnd);
+
     const cloned: Playlist = {
       ...playlist,
       status: playlist.status || 'published',
+      range_start: rangeStart,
+      range_end: rangeEnd,
+      period_str: rangeLabel || playlist.period_str,
       tracks: playlist.tracks ? playlist.tracks.map(t => ({ ...t })) : [],
       tags: playlist.tags ? [...playlist.tags] : ['TUNE TRACKER', 'CURADURÍA'],
     };
@@ -306,6 +338,13 @@ export default function AdminPage() {
     const now = new Date();
     const title = presetStatus === 'announced' ? 'Nuevo Álbum Anunciado' : 'Nueva playlist';
     const timestamp = now.toISOString();
+    const releaseDate = timestamp.split('T')[0];
+    const releaseType: ReleaseType = presetStatus === 'announced' ? 'LP' : 'Semestral';
+    const defaultRange = getDefaultRangeForPlaylist({
+      releaseType,
+      releaseDate,
+      title,
+    });
 
     const created: Playlist = {
       id: `molva-${Date.now()}`,
@@ -324,11 +363,14 @@ export default function AdminPage() {
       use_collage_cover: false,
       source_draft_key: '',
       target_count: presetStatus === 'announced' ? 12 : 0,
-      release_date: timestamp.split('T')[0],
-      release_type: presetStatus === 'announced' ? 'LP' : 'Semestral',
+      release_date: releaseDate,
+      release_type: releaseType,
       catalog_number: '',
       cycle_year: '',
       cycle_half: '',
+      range_start: defaultRange?.range_start || '',
+      range_end: defaultRange?.range_end || '',
+      period_str: formatRangePeriodLabel(defaultRange?.range_start, defaultRange?.range_end),
       creator_id: 'Vrak_23',
       creator_username: 'Vrak_23',
       creator_name: userProfile.displayName || 'Vrak',
@@ -361,9 +403,17 @@ export default function AdminPage() {
 
     const now = new Date();
     const timestamp = now.toISOString();
-    const periodStr = draft.half === '1'
-      ? `1 Ene — 20 May ${draft.year}`
-      : `1 Jun — 20 Nov ${draft.year}`;
+    const draftRange = getDefaultRangeForPlaylist({
+      releaseType: 'Semestral',
+      cycleYear: draft.year,
+      cycleHalf: draft.half,
+      title: draft.playlistName,
+    });
+    const periodStr =
+      formatRangePeriodLabel(draftRange?.range_start, draftRange?.range_end) ||
+      (draft.half === '1'
+        ? `21 Nov ${Number(draft.year) - 1} — 20 May ${draft.year}`
+        : `21 May — 20 Nov ${draft.year}`);
     const newId = `molva-draft-${draft.cycleKey}-${Date.now()}`;
     const mappedTracks: Track[] = draft.tracks.map((t, idx) => ({
       ...t,
@@ -399,6 +449,8 @@ export default function AdminPage() {
       cycle_year: draft.year,
       cycle_half: draft.half,
       period_str: periodStr,
+      range_start: draftRange?.range_start || '',
+      range_end: draftRange?.range_end || '',
       creator_id: 'Vrak_23',
       creator_username: 'Vrak_23',
       creator_name: userProfile.displayName || 'Vrak',
@@ -417,6 +469,83 @@ export default function AdminPage() {
     showNotification(`Borrador ${draft.cycleKey} importado como borrador privado en Molva.`);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Recalcular streams de las canciones desde Tune Tracker según el rango de fechas
+  const handleRecalculateStreams = async () => {
+    if (!editingPlaylist) return;
+    if (!editingPlaylist.tracks || editingPlaylist.tracks.length === 0) {
+      showNotification('Añade canciones al tracklist primero para calcular sus streams.');
+      return;
+    }
+
+    const fallbackRange = getDefaultRangeForPlaylist({
+      releaseType: editingPlaylist.release_type,
+      releaseDate: editingPlaylist.release_date,
+      cycleYear: editingPlaylist.cycle_year,
+      cycleHalf: editingPlaylist.cycle_half,
+      title: editingPlaylist.title,
+    });
+    const effectiveStart = editingPlaylist.range_start || fallbackRange?.range_start || '';
+    const effectiveEnd = editingPlaylist.range_end || fallbackRange?.range_end || '';
+
+    setRecalculatingStreams(true);
+    try {
+      const res = await fetch('/api/tune-tracker/streams', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tracks: editingPlaylist.tracks,
+          release_type: editingPlaylist.release_type,
+          release_date: editingPlaylist.release_date,
+          cycle_year: editingPlaylist.cycle_year,
+          cycle_half: editingPlaylist.cycle_half,
+          title: editingPlaylist.title,
+          range_start: effectiveStart,
+          range_end: effectiveEnd,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.success) {
+        showNotification(data?.error || 'No se pudieron calcular los streams desde Tune Tracker.');
+        return;
+      }
+
+      const byId = new Map<string, { plays: number; source: string }>();
+      for (const item of data.results || []) {
+        byId.set(item.id, { plays: item.plays, source: item.source });
+      }
+
+      let updatedCount = 0;
+      const updatedTracks = (editingPlaylist.tracks || []).map((track) => {
+        if (track.is_tba) return track;
+        const found = byId.get(track.id);
+        if (!found) return track;
+        if (found.plays !== (track.plays || 0)) updatedCount++;
+        return { ...track, plays: found.plays };
+      });
+
+      const resolvedStart = data.range_start || effectiveStart;
+      const resolvedEnd = data.range_end || effectiveEnd;
+      const nextPeriod = formatRangePeriodLabel(resolvedStart, resolvedEnd) || editingPlaylist.period_str;
+
+      setEditingPlaylist({
+        ...editingPlaylist,
+        range_start: resolvedStart,
+        range_end: resolvedEnd,
+        period_str: nextPeriod,
+        tracks: updatedTracks,
+      });
+
+      const matchedTotal = (data.results || []).filter((r: { plays: number }) => r.plays > 0).length;
+      showNotification(
+        `Streams recalculados (${matchedTotal}/${updatedTracks.length} pistas con datos, ${updatedCount} actualizadas). Guarda para aplicar.`
+      );
+    } catch {
+      showNotification('Error de conexión al calcular streams desde Tune Tracker.');
+    } finally {
+      setRecalculatingStreams(false);
     }
   };
 
@@ -1164,7 +1293,38 @@ export default function AdminPage() {
                     </label>
                     <select
                       value={editingPlaylist.release_type}
-                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, release_type: e.target.value as ReleaseType })}
+                      onChange={(e) => {
+                        const newType = e.target.value as ReleaseType;
+                        if (newType === 'Compilación') {
+                          const suggested = getDefaultRangeForPlaylist({
+                            releaseType: newType,
+                            releaseDate: editingPlaylist.release_date,
+                            title: editingPlaylist.title,
+                          });
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            release_type: newType,
+                            cycle_year: '',
+                            cycle_half: '',
+                            range_start: suggested?.range_start || editingPlaylist.range_start || '',
+                            range_end: suggested?.range_end || editingPlaylist.release_date || editingPlaylist.range_end || '',
+                            period_str: formatRangePeriodLabel(suggested?.range_start, suggested?.range_end) || editingPlaylist.period_str,
+                          });
+                        } else {
+                          const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(editingPlaylist.release_date) : null;
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            release_type: newType,
+                            ...(editingPlaylist.release_type === 'Compilación' && derived ? {
+                              cycle_year: derived.cycle_year,
+                              cycle_half: derived.cycle_half,
+                              range_start: derived.range_start,
+                              range_end: derived.range_end,
+                              period_str: derived.period_str,
+                            } : {}),
+                          });
+                        }
+                      }}
                       className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
                     >
                       {RELEASE_TYPES.map(type => (
@@ -1182,16 +1342,35 @@ export default function AdminPage() {
                       value={editingPlaylist.release_date}
                       onChange={(e) => {
                         const newDate = e.target.value;
-                        const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(newDate) : null;
-                        setEditingPlaylist({
-                          ...editingPlaylist,
-                          release_date: newDate,
-                          ...(derived ? {
-                            cycle_year: derived.cycle_year,
-                            cycle_half: derived.cycle_half,
-                            period_str: derived.period_str,
-                          } : {}),
-                        });
+                        if (editingPlaylist.release_type === 'Compilación') {
+                          const suggested = getDefaultRangeForPlaylist({
+                            releaseType: 'Compilación',
+                            releaseDate: newDate,
+                            title: editingPlaylist.title,
+                          });
+                          const nextStart = suggested?.range_start || editingPlaylist.range_start || '';
+                          const nextEnd = newDate || suggested?.range_end || editingPlaylist.range_end || '';
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            release_date: newDate,
+                            range_start: nextStart,
+                            range_end: nextEnd,
+                            period_str: formatRangePeriodLabel(nextStart, nextEnd) || editingPlaylist.period_str,
+                          });
+                        } else {
+                          const derived = editingPlaylist.id !== 'default' ? deriveCycleFromDate(newDate) : null;
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            release_date: newDate,
+                            ...(derived ? {
+                              cycle_year: derived.cycle_year,
+                              cycle_half: derived.cycle_half,
+                              range_start: derived.range_start,
+                              range_end: derived.range_end,
+                              period_str: derived.period_str,
+                            } : {}),
+                          });
+                        }
                       }}
                       className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
                     />
@@ -1218,7 +1397,7 @@ export default function AdminPage() {
                     </label>
                     <input
                       type="text"
-                      placeholder="Histórica (ej. 2024)"
+                      placeholder={editingPlaylist.release_type === 'Compilación' ? 'Sin ciclo fijo (Compilación)' : 'Histórica (ej. 2024)'}
                       value={editingPlaylist.cycle_year || ''}
                       onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_year: e.target.value })}
                       className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
@@ -1231,14 +1410,138 @@ export default function AdminPage() {
                     </label>
                     <select
                       value={editingPlaylist.cycle_half || ''}
-                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, cycle_half: e.target.value })}
+                      onChange={(e) => {
+                        const newHalf = e.target.value;
+                        const suggested = getDefaultRangeForPlaylist({
+                          releaseType: editingPlaylist.release_type,
+                          releaseDate: editingPlaylist.release_date,
+                          cycleYear: editingPlaylist.cycle_year,
+                          cycleHalf: newHalf,
+                          title: editingPlaylist.title,
+                        });
+                        setEditingPlaylist({
+                          ...editingPlaylist,
+                          cycle_half: newHalf,
+                          ...(suggested && editingPlaylist.release_type !== 'Compilación' ? {
+                            range_start: suggested.range_start,
+                            range_end: suggested.range_end,
+                            period_str: formatRangePeriodLabel(suggested.range_start, suggested.range_end) || editingPlaylist.period_str,
+                          } : {}),
+                        });
+                      }}
                       className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
                     >
-                      <option value="">Histórica / Bloquear canciones</option>
-                      <option value="1">1ra Mitad (1 Ene — 20 May)</option>
-                      <option value="2">2da Mitad (1 Jun — 20 Nov)</option>
+                      <option value="">Histórica / Sin ciclo fijo</option>
+                      <option value="1">1ra Mitad (21 Nov — 20 May)</option>
+                      <option value="2">2da Mitad (21 May — 20 Nov)</option>
                     </select>
                   </div>
+                </div>
+
+                {/* Rango de fechas para calcular streams reales desde Tune Tracker */}
+                <div className="p-4 rounded-xl bg-[#0b0b0f] border border-white/[0.08] space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Calendar className="w-4 h-4 text-cyan-400 flex-shrink-0" />
+                      <span className="text-xs font-mono uppercase tracking-wider text-zinc-200 font-semibold">
+                        Rango de Streams (Tune Tracker)
+                      </span>
+                      {(editingPlaylist.range_start && editingPlaylist.range_end) && (
+                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/20 text-cyan-300 truncate">
+                          {formatRangePeriodLabel(editingPlaylist.range_start, editingPlaylist.range_end)}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const suggested = getDefaultRangeForPlaylist({
+                            releaseType: editingPlaylist.release_type,
+                            releaseDate: editingPlaylist.release_date,
+                            cycleYear: editingPlaylist.cycle_year,
+                            cycleHalf: editingPlaylist.cycle_half,
+                            title: editingPlaylist.title,
+                          });
+                          if (!suggested) return;
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            range_start: suggested.range_start,
+                            range_end: suggested.range_end,
+                            period_str: formatRangePeriodLabel(suggested.range_start, suggested.range_end) || editingPlaylist.period_str,
+                          });
+                          showNotification(
+                            `Rango sugerido aplicado: ${formatRangePeriodLabel(suggested.range_start, suggested.range_end)}.`
+                          );
+                        }}
+                        className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 transition-colors whitespace-nowrap"
+                      >
+                        {editingPlaylist.release_type === 'Compilación' ? 'Sugerir 1 Dic — Lanz.' : 'Sugerir rango ciclo'}
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={handleRecalculateStreams}
+                        disabled={recalculatingStreams}
+                        className="h-8 px-3.5 rounded-lg bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/30 text-[11px] font-mono font-semibold text-cyan-200 disabled:opacity-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap"
+                      >
+                        {recalculatingStreams ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <RefreshCw className="w-3.5 h-3.5" />
+                        )}
+                        <span>{recalculatingStreams ? 'Calculando...' : 'Recalcular streams'}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-mono uppercase text-[#8c8c96] mb-1">
+                        Inicio del Rango (Desde):
+                      </label>
+                      <input
+                        type="date"
+                        value={editingPlaylist.range_start || ''}
+                        onChange={(e) => {
+                          const nextStart = e.target.value;
+                          const nextLabel = formatRangePeriodLabel(nextStart, editingPlaylist.range_end);
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            range_start: nextStart,
+                            period_str: nextLabel || editingPlaylist.period_str,
+                          });
+                        }}
+                        className="w-full h-9 px-3 bg-[#060608] border border-white/[0.1] rounded-lg text-xs text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-mono uppercase text-[#8c8c96] mb-1">
+                        Fin del Rango (Hasta):
+                      </label>
+                      <input
+                        type="date"
+                        value={editingPlaylist.range_end || ''}
+                        onChange={(e) => {
+                          const nextEnd = e.target.value;
+                          const nextLabel = formatRangePeriodLabel(editingPlaylist.range_start, nextEnd);
+                          setEditingPlaylist({
+                            ...editingPlaylist,
+                            range_end: nextEnd,
+                            period_str: nextLabel || editingPlaylist.period_str,
+                          });
+                        }}
+                        className="w-full h-9 px-3 bg-[#060608] border border-white/[0.1] rounded-lg text-xs text-white focus:outline-none focus:border-cyan-400 transition-colors font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <p className="text-[11px] text-[#7c7c88] font-sans leading-relaxed">
+                    {editingPlaylist.release_type === 'Compilación'
+                      ? 'Compilación de fin de año sin ciclo fijo: por defecto toma del 1 de diciembre hasta la fecha de lanzamiento (ej. 10, 15 o 20 de diciembre).'
+                      : 'Define exactamente qué periodo del historial de Tune Tracker se contabiliza para las reproducciones de cada canción.'}
+                  </p>
                 </div>
               </div>
 
@@ -1431,14 +1734,30 @@ export default function AdminPage() {
 
             {/* 5. Editor completo del Tracklist */}
             <div className="space-y-4 pt-4 border-t border-white/[0.08]">
-              <div>
-                <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
-                  <Music className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>5. Editor de Tracklist (Singles, TBA, Reordenar y Notas)</span>
-                </h3>
-                <p className="text-xs text-[#6e6e78] font-sans mt-0.5">
-                  Añade, edita, elimina o arrastra canciones para reordenar. Marca adelantos como <strong className="text-cyan-300">Single</strong> o pistas secretas como <strong className="text-zinc-300">TBA</strong>.
-                </p>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
+                    <Music className="w-3.5 h-3.5 text-cyan-400" />
+                    <span>5. Editor de Tracklist (Singles, TBA, Reordenar y Notas)</span>
+                  </h3>
+                  <p className="text-xs text-[#6e6e78] font-sans mt-0.5">
+                    Añade, edita, elimina o arrastra canciones para reordenar. Marca adelantos como <strong className="text-cyan-300">Single</strong> o pistas secretas como <strong className="text-zinc-300">TBA</strong>.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleRecalculateStreams}
+                  disabled={recalculatingStreams || !(editingPlaylist.tracks && editingPlaylist.tracks.length > 0)}
+                  className="h-8 px-3.5 rounded-lg bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 text-[11px] font-mono text-cyan-200 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5 flex-shrink-0 self-start sm:self-auto whitespace-nowrap"
+                >
+                  {recalculatingStreams ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  <span>{recalculatingStreams ? 'Calculando...' : 'Recalcular streams'}</span>
+                </button>
               </div>
 
               <AdminTrackEditor
