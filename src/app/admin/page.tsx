@@ -1,18 +1,26 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
-import { Playlist, Track, UserProfile, ReleaseType } from '@/types';
+import { Playlist, Track, UserProfile, ReleaseType, ReleaseStatus } from '@/types';
 import { getPlaylists, savePlaylist, deletePlaylist, getUserProfile, slugify } from '@/lib/supabase';
 import { extractDominantColor } from '@/lib/color-extract';
 import { compressImage } from '@/lib/image-compress';
-import { 
-  User, 
-  Disc, 
-  Settings, 
-  Layers, 
+import {
+  exportCatalogJson,
+  exportPlaylistCsv,
+  exportPlaylistJson,
+  exportPlaylistTxt,
+} from '@/lib/format-export';
+import { AdminTrackEditor } from '@/components/AdminTrackEditor';
+import { SpotifyDiffModal, SpotifyDiffPreview } from '@/components/SpotifyDiffModal';
+import {
+  User,
+  Disc,
+  Settings,
+  Layers,
   ArrowLeft,
   CheckCircle2,
   Lock,
@@ -25,14 +33,16 @@ import {
   BookOpen,
   Music,
   ExternalLink,
-  Calendar,
   AlertCircle,
   LogOut,
   Tag,
   Loader2,
   Sparkles,
   Download,
-  Trash2
+  Trash2,
+  FileJson,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react';
 
 const RELEASE_TYPES: ReleaseType[] = ['Semestral', 'LP', 'EP', 'Compilación', 'Mixtape', 'Single', 'Sesión'];
@@ -62,14 +72,16 @@ function normalizeTrackKey(title?: string, artist?: string): string {
 export default function AdminPage() {
   const router = useRouter();
   const [authenticated, setAuthenticated] = useState<boolean>(false);
+  const [usernameInput, setUsernameInput] = useState('Vrak');
   const [passwordInput, setPasswordInput] = useState('');
   const [authError, setAuthError] = useState('');
+  const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Perfil
   const [userProfile, setUserProfile] = useState<UserProfile>({
     username: 'Vrak_23',
-    displayName: 'Vrak23',
+    displayName: 'Vrak',
     email: 'rodrigodanielllanos2@gmail.com',
     bio: 'Curador sonoro y creador de Tune Tracker.',
     avatarUrl: '',
@@ -78,14 +90,18 @@ export default function AdminPage() {
   });
 
   const [adminTab, setAdminTab] = useState<'playlists' | 'profile'>('playlists');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | ReleaseStatus>('ALL');
 
   // Datos de playlists
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [editingPlaylist, setEditingPlaylist] = useState<Playlist | null>(null);
+  const [initialSnapshot, setInitialSnapshot] = useState<string>('');
   const [isCreating, setIsCreating] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [importingSpotify, setImportingSpotify] = useState(false);
+  const [spotifyDiff, setSpotifyDiff] = useState<SpotifyDiffPreview | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [tagInput, setTagInput] = useState('');
 
@@ -95,28 +111,39 @@ export default function AdminPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
 
+  // Detección de cambios sin guardar
+  const currentSnapshot = useMemo(() => {
+    if (!editingPlaylist) return '';
+    return JSON.stringify({ ...editingPlaylist, tagInput });
+  }, [editingPlaylist, tagInput]);
+
+  const isDirty = isFormOpen && Boolean(initialSnapshot) && currentSnapshot !== initialSnapshot;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [isDirty]);
+
   // Cargar sesión inicial
   useEffect(() => {
     async function checkAuth() {
       try {
-        const res = await fetch('/api/auth');
+        const res = await fetch('/api/auth', { cache: 'no-store' });
         const data = await res.json();
         if (data.authenticated && data.user) {
           setAuthenticated(true);
           const p = await getUserProfile(data.user.username);
           if (p) setUserProfile(p);
+        } else {
+          localStorage.removeItem('canon_user_session');
         }
       } catch {
-        const local = localStorage.getItem('canon_user_session');
-        if (local) {
-          try {
-            const parsed = JSON.parse(local);
-            if (parsed) {
-              setAuthenticated(true);
-              setUserProfile(parsed);
-            }
-          } catch {}
-        }
+        setAuthenticated(false);
       } finally {
         setLoading(false);
       }
@@ -137,32 +164,38 @@ export default function AdminPage() {
       const data = await getPlaylists();
       setPlaylists(data);
 
-      // Si este dispositivo tiene datos locales (portada, notas, descripción, historia) que faltan en la nube, sincronizarlos
+      // Sincronizar TODAS las personalizaciones locales pendientes en este dispositivo hacia Supabase
       if (typeof window !== 'undefined' && data && data.length > 0) {
         try {
           const rawLocal = localStorage.getItem('molva_customizations_map');
           if (rawLocal) {
             const map = JSON.parse(rawLocal);
-            const target = data[0];
-            const localCustom = map[target.id] || map[target.title] || map['default'];
-            
-            const hasPendingData = localCustom && (
-              (localCustom.cover_url && !target.cover_url) ||
-              (localCustom.story && !target.story) ||
-              (localCustom.description && localCustom.description !== target.description) ||
-              (localCustom.trackNotes && Object.keys(localCustom.trackNotes).length > 0) ||
-              !localCustom.synced_at
-            );
+            const pending: Playlist[] = [];
 
-            if (hasPendingData) {
-              const toSync: Playlist = {
-                ...target,
-                ...localCustom,
-                id: target.id,
-              };
-              const res = await savePlaylist(toSync);
-              if (res.success) {
-                showNotification('✨ Cambios locales de este dispositivo sincronizados con éxito a la nube.');
+            data.forEach((target) => {
+              const localCustom = map[target.id] || map[target.title];
+              if (!localCustom) return;
+              const hasPendingData =
+                !localCustom.synced_at ||
+                (localCustom.cover_url && !target.cover_url) ||
+                (localCustom.story && !target.story);
+              if (hasPendingData) {
+                pending.push({
+                  ...target,
+                  ...localCustom,
+                  id: target.id,
+                });
+              }
+            });
+
+            if (pending.length > 0) {
+              let syncedCount = 0;
+              for (const p of pending) {
+                const res = await savePlaylist(p);
+                if (res.success) syncedCount++;
+              }
+              if (syncedCount > 0) {
+                showNotification(`${syncedCount} ${syncedCount === 1 ? 'cambio local sincronizado' : 'cambios locales sincronizados'} con Supabase.`);
                 const refreshed = await getPlaylists();
                 setPlaylists(refreshed);
               }
@@ -181,16 +214,17 @@ export default function AdminPage() {
     e.preventDefault();
     setAuthError('');
 
-    if (!passwordInput.trim()) {
-      setAuthError('Por favor ingresa la clave de curador.');
+    if (!usernameInput.trim() || !passwordInput.trim()) {
+      setAuthError('Ingresa tu usuario y contraseña.');
       return;
     }
 
+    setAuthSubmitting(true);
     try {
       const res = await fetch('/api/auth', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: passwordInput }),
+        body: JSON.stringify({ username: usernameInput.trim(), password: passwordInput }),
       });
 
       const data = await res.json();
@@ -200,31 +234,31 @@ export default function AdminPage() {
         const p = await getUserProfile('Vrak_23');
         if (p) setUserProfile(p);
         localStorage.setItem('canon_user_session', JSON.stringify(p || data.user));
+        setPasswordInput('');
         notifyAuthChange();
-        showNotification('¡Acceso concedido al Estudio!');
+        showNotification('Acceso concedido al Estudio.');
       } else {
-        setAuthError(data.error || 'Clave incorrecta.');
+        setAuthError(data.error || 'Credenciales incorrectas.');
       }
     } catch {
-      if (passwordInput === 'canon123' || passwordInput === 'xplegend23' || passwordInput === 'canon') {
-        setAuthenticated(true);
-        const p = await getUserProfile('Vrak_23');
-        if (p) setUserProfile(p);
-        notifyAuthChange();
-        showNotification('¡Acceso concedido!');
-      } else {
-        setAuthError('Error de autenticación.');
-      }
+      setAuthError('Error de conexión al verificar credenciales.');
+    } finally {
+      setAuthSubmitting(false);
     }
   };
 
   const handleLogout = async () => {
+    if (isDirty && !window.confirm('Tienes cambios sin guardar. ¿Seguro que deseas cerrar sesión?')) {
+      return;
+    }
     try {
       await fetch('/api/auth', { method: 'DELETE' });
     } catch {}
     localStorage.removeItem('canon_user_session');
     setAuthenticated(false);
     setPasswordInput('');
+    setIsFormOpen(false);
+    setEditingPlaylist(null);
     notifyAuthChange();
     showNotification('Sesión cerrada.');
   };
@@ -235,28 +269,41 @@ export default function AdminPage() {
     }
   };
 
+  const confirmCloseForm = () => {
+    if (isDirty && !window.confirm('Tienes cambios sin guardar. ¿Deseas salir sin guardar?')) {
+      return;
+    }
+    setIsFormOpen(false);
+    setIsCreating(false);
+    setEditingPlaylist(null);
+    setInitialSnapshot('');
+  };
+
   // Abrir editor de personalización
   const handleEdit = (playlist: Playlist) => {
-    setIsCreating(false);
-    setEditingPlaylist({
+    const cloned: Playlist = {
       ...playlist,
+      status: playlist.status || 'published',
       tracks: playlist.tracks ? playlist.tracks.map(t => ({ ...t })) : [],
-      tags: playlist.tags ? [...playlist.tags] : ['TUNE TRACKER', 'CURADURÍA']
-    });
-    setTagInput((playlist.tags || []).join(', '));
+      tags: playlist.tags ? [...playlist.tags] : ['TUNE TRACKER', 'CURADURÍA'],
+    };
+    const nextTagInput = (cloned.tags || []).join(', ');
+    setIsCreating(false);
+    setEditingPlaylist(cloned);
+    setTagInput(nextTagInput);
+    setInitialSnapshot(JSON.stringify({ ...cloned, tagInput: nextTagInput }));
     setIsFormOpen(true);
     if (typeof window !== 'undefined') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
   };
 
-  const handleCreate = () => {
+  const handleCreate = (presetStatus: ReleaseStatus = 'published') => {
     const now = new Date();
-    const title = 'Nueva playlist';
+    const title = presetStatus === 'announced' ? 'Nuevo Álbum Anunciado' : 'Nueva playlist';
     const timestamp = now.toISOString();
 
-    setIsCreating(true);
-    setEditingPlaylist({
+    const created: Playlist = {
       id: `molva-${Date.now()}`,
       slug: slugify(title),
       title,
@@ -267,30 +314,38 @@ export default function AdminPage() {
       spotify_url: '',
       youtube_url: '',
       tags: ['TUNE TRACKER'],
+      status: presetStatus,
+      expected_release_label: presetStatus === 'announced' ? 'Por confirmar' : '',
+      hide_title_tba: false,
+      target_count: presetStatus === 'announced' ? 12 : 0,
       release_date: timestamp.split('T')[0],
-      release_type: 'Semestral',
+      release_type: presetStatus === 'announced' ? 'LP' : 'Semestral',
       catalog_number: '',
       cycle_year: '',
       cycle_half: '',
       creator_id: 'Vrak_23',
       creator_username: 'Vrak_23',
-      creator_name: userProfile.displayName || 'Vrak23',
+      creator_name: userProfile.displayName || 'Vrak',
       creator_avatar: userProfile.avatarUrl || '',
       created_at: timestamp,
       updated_at: timestamp,
-      tracks: []
-    });
-    setTagInput('TUNE TRACKER');
+      tracks: [],
+    };
+    const nextTagInput = 'TUNE TRACKER';
+    setIsCreating(true);
+    setEditingPlaylist(created);
+    setTagInput(nextTagInput);
+    setInitialSnapshot(JSON.stringify({ ...created, tagInput: nextTagInput }));
     setIsFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Importar metadatos y canciones desde Spotify
+  // Importar metadatos y canciones desde Spotify (con comparador si ya hay pistas)
   const handleImportFromSpotify = async () => {
     if (!editingPlaylist) return;
     const spotifyUrl = editingPlaylist.spotify_url?.trim();
     if (!spotifyUrl) {
-      showNotification('Por favor introduce primero el enlace de la playlist de Spotify.');
+      showNotification('Introduce primero el enlace de la playlist de Spotify.');
       return;
     }
 
@@ -309,12 +364,10 @@ export default function AdminPage() {
       }
 
       const sp = data.playlist;
-      const newTitle = sp.title || editingPlaylist.title;
-      const newSlug = slugify(newTitle) || editingPlaylist.slug;
-      const newDescription = sp.description || editingPlaylist.description;
-      const newCover = sp.cover_url || editingPlaylist.cover_url;
+      const incomingTitle = sp.title || editingPlaylist.title;
+      const incomingDescription = sp.description || editingPlaylist.description;
+      const incomingCover = sp.cover_url || editingPlaylist.cover_url;
 
-      // Extraer halo de color automáticamente a partir de la portada de Spotify
       let dominantColor = editingPlaylist.dominant_color;
       if (sp.cover_url) {
         try {
@@ -324,51 +377,112 @@ export default function AdminPage() {
         }
       }
 
-      // Preservar notas curatoriales si alguna pista ya tenía notas asignadas
-      const existingNotesMap: Record<string, string> = {};
-      (editingPlaylist.tracks || []).forEach(t => {
-        if (t.notes) {
-          const key = `${t.title.toLowerCase()}_${t.artist.toLowerCase()}`;
-          existingNotesMap[key] = t.notes;
-          if (t.spotify_track_id) existingNotesMap[t.spotify_track_id] = t.notes;
-        }
+      const currentTracks = editingPlaylist.tracks || [];
+      const existingById = new Map<string, Track>();
+      const existingByKey = new Map<string, Track>();
+      currentTracks.forEach(t => {
+        if (t.spotify_track_id) existingById.set(t.spotify_track_id, t);
+        if (!t.is_tba) existingByKey.set(normalizeTrackKey(t.title, t.artist), t);
       });
 
-      const mappedTracks: Track[] = (sp.tracks || []).map((t: any, idx: number) => {
-        const key = `${(t.title || '').toLowerCase()}_${(t.artist || '').toLowerCase()}`;
-        const existingNote = (t.spotify_track_id && existingNotesMap[t.spotify_track_id]) || existingNotesMap[key] || '';
+      const incomingTracksRaw: any[] = sp.tracks || [];
+      const mergedTracks: Track[] = incomingTracksRaw.map((t: any, idx: number) => {
+        const key = normalizeTrackKey(t.title, t.artist);
+        const match = (t.spotify_track_id && existingById.get(t.spotify_track_id)) || existingByKey.get(key);
         return {
-          id: t.id || `track-${editingPlaylist.id}-${idx + 1}`,
+          id: match?.id || t.id || `track-${editingPlaylist.id}-${idx + 1}`,
           playlist_id: editingPlaylist.id,
           position: idx + 1,
           title: t.title || 'Pista sin título',
           artist: t.artist || 'Artista desconocido',
-          album: t.album || '',
-          duration_ms: t.duration_ms || 0,
-          plays: 0,
-          notes: existingNote,
-          uri: t.uri || '',
-          spotify_track_id: t.spotify_track_id || '',
+          album: t.album || match?.album || '',
+          duration_ms: t.duration_ms || match?.duration_ms || 0,
+          plays: match?.plays ?? 0,
+          notes: match?.notes || '',
+          uri: t.uri || match?.uri || '',
+          spotify_track_id: t.spotify_track_id || match?.spotify_track_id || '',
+          is_single: Boolean(match?.is_single),
+          single_release_date: match?.single_release_date || '',
+          is_tba: false,
+          is_featured: Boolean(match?.is_featured),
         };
       });
 
-      setEditingPlaylist({
-        ...editingPlaylist,
-        title: newTitle,
-        slug: newSlug,
-        description: newDescription,
-        cover_url: newCover,
-        dominant_color: dominantColor,
-        tracks: mappedTracks,
+      // Si es una playlist vacía, aplicar directamente sin modal
+      if (currentTracks.length === 0) {
+        setEditingPlaylist({
+          ...editingPlaylist,
+          title: incomingTitle,
+          slug: slugify(incomingTitle) || editingPlaylist.slug,
+          description: incomingDescription,
+          cover_url: incomingCover,
+          dominant_color: dominantColor,
+          tracks: mergedTracks,
+        });
+        showNotification(`Importadas ${mergedTracks.length} canciones desde Spotify.`);
+        return;
+      }
+
+      // Calcular diff para que el curador revise antes de sobrescribir
+      const incomingIds = new Set(mergedTracks.map(t => t.spotify_track_id).filter(Boolean));
+      const incomingKeys = new Set(mergedTracks.map(t => normalizeTrackKey(t.title, t.artist)));
+
+      const added = mergedTracks.filter(t => {
+        const hasId = t.spotify_track_id && existingById.has(t.spotify_track_id);
+        const hasKey = existingByKey.has(normalizeTrackKey(t.title, t.artist));
+        return !hasId && !hasKey;
       });
 
-      showNotification(`¡Éxito! Se importaron ${mappedTracks.length} canciones, portada y metadatos desde Spotify.`);
-    } catch (err: any) {
+      const removed = currentTracks.filter(t => {
+        const hasId = t.spotify_track_id && incomingIds.has(t.spotify_track_id);
+        const hasKey = !t.is_tba && incomingKeys.has(normalizeTrackKey(t.title, t.artist));
+        return !hasId && !hasKey;
+      });
+
+      const keptCount = mergedTracks.length - added.length;
+
+      setSpotifyDiff({
+        added,
+        removed,
+        keptCount,
+        incomingTitle,
+        incomingCover,
+        incomingDescription,
+        incomingColor: dominantColor,
+        mergedTracks,
+      });
+    } catch (err) {
       console.error('Error importando desde Spotify:', err);
       alert('Error de conexión al obtener los datos de la playlist de Spotify.');
     } finally {
       setImportingSpotify(false);
     }
+  };
+
+  const handleConfirmSpotifyDiff = (keepManualExtras: boolean) => {
+    if (!spotifyDiff || !editingPlaylist) return;
+
+    let finalTracks: Track[];
+    if (keepManualExtras) {
+      const merged = [...(editingPlaylist.tracks || []), ...spotifyDiff.added];
+      finalTracks = merged.map((t, i) => ({ ...t, position: i + 1 }));
+    } else {
+      finalTracks = spotifyDiff.mergedTracks;
+    }
+
+    setEditingPlaylist({
+      ...editingPlaylist,
+      cover_url: editingPlaylist.cover_url || spotifyDiff.incomingCover,
+      description: editingPlaylist.description || spotifyDiff.incomingDescription,
+      dominant_color: editingPlaylist.cover_url ? editingPlaylist.dominant_color : (spotifyDiff.incomingColor || editingPlaylist.dominant_color),
+      tracks: finalTracks,
+    });
+    setSpotifyDiff(null);
+    showNotification(
+      keepManualExtras
+        ? `Se añadieron ${spotifyDiff.added.length} canciones nuevas conservando las actuales.`
+        : `Tracklist actualizado desde Spotify (${finalTracks.length} canciones).`
+    );
   };
 
   // Subir portada de playlist
@@ -379,11 +493,11 @@ export default function AdminPage() {
     try {
       const optimizedBase64 = await compressImage(file, 800, 0.85);
       const color = await extractDominantColor(optimizedBase64);
-      
+
       setEditingPlaylist({
         ...editingPlaylist,
         cover_url: optimizedBase64,
-        dominant_color: color
+        dominant_color: color,
       });
       showNotification('Portada optimizada y halo ambiental calculado.');
     } catch {
@@ -411,7 +525,7 @@ export default function AdminPage() {
     localStorage.setItem('canon_profile_vrak_23', JSON.stringify(userProfile));
     localStorage.setItem('canon_user_session', JSON.stringify(userProfile));
     notifyAuthChange();
-    showNotification('Perfil actualizado con éxito.');
+    showNotification('Perfil actualizado en este dispositivo.');
   };
 
   // Guardar personalizaciones de la playlist
@@ -429,22 +543,33 @@ export default function AdminPage() {
       .map(t => t.trim().toUpperCase())
       .filter(t => t.length > 0);
 
+    const featured = (editingPlaylist.tracks || []).find(t => t.is_featured && !t.is_tba);
+
     const playlistToSave: Playlist = {
       ...editingPlaylist,
+      slug: slugify(editingPlaylist.slug || editingPlaylist.title),
       tags: parsedTags.length > 0 ? parsedTags : ['TUNE TRACKER'],
+      featured_track_id: featured?.id || '',
       updated_at: new Date().toISOString(),
     };
 
-    const res = await savePlaylist(playlistToSave);
+    setSaving(true);
+    try {
+      const res = await savePlaylist(playlistToSave);
 
-    if (res.success) {
-      await loadPlaylists();
-      setIsFormOpen(false);
-      setIsCreating(false);
-      setEditingPlaylist(null);
-      showNotification(isCreating ? '¡Playlist creada y sincronizada!' : '¡Playlist guardada y sincronizada!');
-    } else {
-      alert('Error al guardar: ' + res.error);
+      if (res.success) {
+        await loadPlaylists();
+        setIsFormOpen(false);
+        setIsCreating(false);
+        setEditingPlaylist(null);
+        setInitialSnapshot('');
+        const slugNote = res.slug && res.slug !== playlistToSave.slug ? ` (URL ajustada a /${res.slug})` : '';
+        showNotification(`${isCreating ? 'Lanzamiento creado' : 'Lanzamiento guardado'}${slugNote}.`);
+      } else {
+        alert('Error al guardar: ' + res.error);
+      }
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -452,7 +577,7 @@ export default function AdminPage() {
   const handleDeletePlaylist = async (playlist: Playlist) => {
     if (!playlist || !playlist.id) return;
     const confirmDelete = window.confirm(
-      `¿Estás seguro de que deseas eliminar permanentemente la playlist "${playlist.title}"?\n\nEsta acción borrará la playlist y sus canciones de la base de datos.`
+      `¿Eliminar permanentemente "${playlist.title}"?\n\nEsta acción borrará la playlist y sus canciones de la base de datos.`
     );
     if (!confirmDelete) return;
 
@@ -460,35 +585,40 @@ export default function AdminPage() {
     try {
       const res = await deletePlaylist(playlist.id);
       if (res.success) {
-        showNotification(`Playlist "${playlist.title}" eliminada con éxito.`);
+        showNotification(`"${playlist.title}" eliminada.`);
         if (editingPlaylist?.id === playlist.id) {
           setIsFormOpen(false);
           setIsCreating(false);
           setEditingPlaylist(null);
+          setInitialSnapshot('');
         }
         await loadPlaylists();
       } else {
         alert('Error al eliminar la playlist: ' + (res.error || 'Error desconocido'));
       }
-    } catch (err: any) {
+    } catch {
       alert('Error de conexión al intentar eliminar la playlist.');
     } finally {
       setDeletingId(null);
     }
   };
 
-  // Modificar notas de una canción específica
-  const handleUpdateTrackNote = (index: number, note: string) => {
-    if (!editingPlaylist || !editingPlaylist.tracks) return;
-    const updated = [...editingPlaylist.tracks];
-    updated[index] = { ...updated[index], notes: note };
-    setEditingPlaylist({ ...editingPlaylist, tracks: updated });
-  };
-
   const showNotification = (msg: string) => {
     setStatusMessage(msg);
     setTimeout(() => setStatusMessage(null), 3500);
   };
+
+  const filteredAdminPlaylists = useMemo(() => {
+    if (statusFilter === 'ALL') return playlists;
+    return playlists.filter(p => (p.status || 'published') === statusFilter);
+  }, [playlists, statusFilter]);
+
+  const counts = useMemo(() => ({
+    all: playlists.length,
+    published: playlists.filter(p => (p.status || 'published') === 'published').length,
+    announced: playlists.filter(p => p.status === 'announced').length,
+    draft: playlists.filter(p => p.status === 'draft').length,
+  }), [playlists]);
 
   if (loading) {
     return (
@@ -499,14 +629,15 @@ export default function AdminPage() {
     );
   }
 
-  // Vista de Acceso / Login Estilo Tidal
+  // Vista de Acceso / Login (sin revelar contraseña)
   if (!authenticated) {
     return (
       <div className="max-w-md mx-auto py-12 sm:py-16 space-y-6">
         <div className="flex items-center justify-between">
           <button
+            type="button"
             onClick={() => router.push('/')}
-            className="inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#8c8c96] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] px-4 py-2 rounded-full hover:border-white/20"
+            className="h-9 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] px-4 rounded-full hover:border-white/20"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Volver al Catálogo</span>
@@ -516,29 +647,47 @@ export default function AdminPage() {
         <div className="bg-[#0d0d12] border border-white/[0.08] rounded-2xl p-7 sm:p-9 space-y-6 shadow-2xl">
           <div className="text-center space-y-2.5">
             <div className="w-12 h-12 rounded-full border border-white/20 flex items-center justify-center bg-black mx-auto shadow-inner">
-              <Lock className="w-5 h-5 text-white" />
+              <Lock className="w-5 h-5 text-cyan-400" />
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-sans">
               Estudio de Curaduría
             </h1>
             <p className="text-xs text-[#8c8c96] font-mono leading-relaxed">
-              Acceso exclusivo para personalizar y enriquecer las playlists de Tune Tracker.
+              Acceso privado para gestionar lanzamientos, anuncios y tracklists de Molva.
             </p>
           </div>
 
           <form onSubmit={handleAuth} className="space-y-4">
             <div>
-              <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                Contraseña de Curador:
+              <label htmlFor="login-username" className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                Usuario
               </label>
               <input
+                id="login-username"
+                type="text"
+                required
+                autoComplete="username"
+                placeholder="Tu usuario"
+                value={usernameInput}
+                onChange={(e) => setUsernameInput(e.target.value)}
+                className="w-full h-11 px-4 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400/70 transition-colors placeholder-[#555560] font-mono"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="login-password" className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
+                Contraseña
+              </label>
+              <input
+                id="login-password"
                 type="password"
                 required
                 autoFocus
-                placeholder="Ingresa tu clave de acceso"
+                autoComplete="current-password"
+                placeholder="Ingresa tu contraseña"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                className="w-full px-4 py-3 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-white/40 transition-colors placeholder-[#555560] font-mono"
+                className="w-full h-11 px-4 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400/70 transition-colors placeholder-[#555560] font-mono"
               />
             </div>
 
@@ -551,19 +700,13 @@ export default function AdminPage() {
 
             <button
               type="submit"
-              className="w-full py-3 px-4 bg-white text-black font-semibold text-xs font-mono uppercase tracking-wider rounded-xl hover:bg-zinc-200 transition-all flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,255,255,0.25)]"
+              disabled={authSubmitting}
+              className="w-full h-11 px-4 bg-white text-black font-semibold text-xs font-mono uppercase tracking-wider rounded-xl hover:bg-zinc-200 disabled:opacity-60 transition-colors flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,255,255,0.2)]"
             >
-              <span>Acceder al Estudio</span>
+              {authSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+              <span>{authSubmitting ? 'Verificando...' : 'Acceder al Estudio'}</span>
             </button>
           </form>
-
-          <div className="p-3.5 bg-black/50 border border-white/[0.06] rounded-xl text-[11px] font-mono text-[#8c8c96] space-y-1.5">
-            <span className="text-zinc-500 block uppercase tracking-wider">Curador Registrado:</span>
-            <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-1 text-zinc-300">
-              <span>Usuario: <strong className="text-white font-mono">@Vrak_23</strong></span>
-              <span>Clave por defecto: <strong className="text-white font-mono">canon123</strong></span>
-            </div>
-          </div>
         </div>
       </div>
     );
@@ -571,6 +714,13 @@ export default function AdminPage() {
 
   return (
     <div className="space-y-7 sm:space-y-8">
+      {/* Comparador de Spotify */}
+      <SpotifyDiffModal
+        diff={spotifyDiff}
+        onCancel={() => setSpotifyDiff(null)}
+        onConfirm={handleConfirmSpotifyDiff}
+      />
+
       {/* Notificación Flotante */}
       {statusMessage && (
         <div className="fixed inset-x-4 bottom-4 sm:inset-x-auto sm:bottom-6 sm:right-6 z-50 flex items-center justify-center sm:justify-start gap-2 px-4 py-3 rounded-full bg-white text-black font-mono text-xs font-semibold shadow-2xl animate-fadeIn">
@@ -579,7 +729,7 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* Barra de Retroceso y Navegación del Estudio */}
+      {/* Barra de Retroceso y Navegación */}
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -613,7 +763,7 @@ export default function AdminPage() {
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-[10px] sm:text-xs font-mono uppercase tracking-widest text-[#8c8c96] mb-0.5">
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse shadow-[0_0_6px_rgba(0,240,255,0.7)] flex-shrink-0" />
-              <span className="truncate">Conectado a Supabase</span>
+              <span className="truncate">Conectado a Supabase • Vrak</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white font-sans truncate">
               Estudio de Personalización
@@ -621,22 +771,28 @@ export default function AdminPage() {
           </div>
         </div>
 
-        {/* Selector de Pestañas y Acciones */}
+        {/* Selector de Pestañas */}
         <div className="flex items-center gap-2.5 w-full md:w-auto flex-shrink-0">
           <div className="flex flex-1 md:flex-initial bg-[#0d0d12] border border-white/[0.08] rounded-full p-1">
             <button
               type="button"
-              onClick={() => { setAdminTab('playlists'); setIsFormOpen(false); }}
+              onClick={() => {
+                if (isFormOpen) confirmCloseForm();
+                setAdminTab('playlists');
+              }}
               className={`flex-1 md:flex-initial h-8 inline-flex items-center justify-center gap-1.5 px-4 rounded-full text-xs font-mono uppercase tracking-wider transition-colors whitespace-nowrap ${
                 adminTab === 'playlists' ? 'bg-white text-black font-semibold shadow-md' : 'text-[#8c8c96] hover:text-white'
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
-              <span>Playlists</span>
+              <span>Lanzamientos</span>
             </button>
             <button
               type="button"
-              onClick={() => { setAdminTab('profile'); setIsFormOpen(false); }}
+              onClick={() => {
+                if (isFormOpen) confirmCloseForm();
+                setAdminTab('profile');
+              }}
               className={`flex-1 md:flex-initial h-8 inline-flex items-center justify-center gap-1.5 px-4 rounded-full text-xs font-mono uppercase tracking-wider transition-colors whitespace-nowrap ${
                 adminTab === 'profile' ? 'bg-white text-black font-semibold shadow-md' : 'text-[#8c8c96] hover:text-white'
               }`}
@@ -659,32 +815,62 @@ export default function AdminPage() {
       </div>
 
       {/* ======================================================== */}
-      {/* FORMULARIO DE PERSONALIZACIÓN DE PLAYLIST */}
+      {/* FORMULARIO DE EDICIÓN / ANUNCIO DE LANZAMIENTO */}
       {/* ======================================================== */}
       {isFormOpen && editingPlaylist && (
         <div className="bg-[#0d0d12] border border-white/[0.08] rounded-2xl p-4 sm:p-7 space-y-6 sm:space-y-8 shadow-2xl animate-fadeIn">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/[0.08] gap-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-widest text-cyan-400 mb-1 font-semibold">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-mono uppercase tracking-widest text-cyan-400 mb-1 font-semibold">
                 <Edit3 className="w-3.5 h-3.5 text-cyan-400 flex-shrink-0" />
-                <span className="truncate">{isCreating ? 'Creando Playlist' : 'Personalizando Selección'}</span>
-                {editingPlaylist.period_str && (
-                  <>
-                    <span className="text-zinc-600 hidden xs:inline">•</span>
-                    <span className="text-zinc-300 font-semibold hidden xs:inline">{editingPlaylist.period_str}</span>
-                  </>
+                <span>{isCreating ? 'Nuevo Lanzamiento' : 'Editando Lanzamiento'}</span>
+                {isDirty && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-[10px] text-amber-300">
+                    Sin guardar
+                  </span>
                 )}
               </div>
-              <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-white font-sans">
-                {editingPlaylist.title}
+              <h2 className="text-lg sm:text-2xl font-extrabold tracking-tight text-white font-sans truncate">
+                {editingPlaylist.title || 'Sin título'}
               </h2>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2">
+              {!isCreating && (
+                <div className="flex items-center gap-1 bg-[#121218] border border-white/[0.08] rounded-full p-1">
+                  <button
+                    type="button"
+                    onClick={() => exportPlaylistJson(editingPlaylist)}
+                    title="Exportar JSON"
+                    className="h-7 px-2.5 rounded-full text-[10px] font-mono text-zinc-300 hover:bg-white/[0.08] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <FileJson className="w-3 h-3" />
+                    JSON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPlaylistCsv(editingPlaylist)}
+                    title="Exportar CSV"
+                    className="h-7 px-2.5 rounded-full text-[10px] font-mono text-zinc-300 hover:bg-white/[0.08] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <FileSpreadsheet className="w-3 h-3" />
+                    CSV
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportPlaylistTxt(editingPlaylist)}
+                    title="Exportar TXT"
+                    className="h-7 px-2.5 rounded-full text-[10px] font-mono text-zinc-300 hover:bg-white/[0.08] hover:text-white inline-flex items-center gap-1"
+                  >
+                    <FileText className="w-3 h-3" />
+                    TXT
+                  </button>
+                </div>
+              )}
               <button
                 type="button"
-                onClick={() => { setIsFormOpen(false); setIsCreating(false); setEditingPlaylist(null); }}
-                className="w-full sm:w-auto h-9 px-4 rounded-xl sm:rounded-full border border-white/[0.08] bg-[#16161d] text-[#8c8c96] hover:text-white text-xs font-mono uppercase tracking-wider transition-colors flex items-center justify-center gap-1.5"
+                onClick={confirmCloseForm}
+                className="h-9 px-4 rounded-full border border-white/[0.08] bg-[#16161d] text-[#a0a0aa] hover:text-white text-xs font-mono uppercase tracking-wider transition-colors"
               >
                 Cerrar
               </button>
@@ -694,20 +880,17 @@ export default function AdminPage() {
           <form onSubmit={handleSavePlaylist} className="space-y-8">
             {/* Autocompletado desde Spotify */}
             <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-[#1db954]/15 via-[#101913] to-[#0c0c10] border border-[#1db954]/30 space-y-3.5 shadow-lg shadow-[#1db954]/5">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-full bg-[#1db954]/20 border border-[#1db954]/40 flex items-center justify-center text-[#1db954] flex-shrink-0">
-                    <Sparkles className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
-                      <span>Autocompletar con Spotify</span>
-                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#1db954]/20 text-[#1db954] border border-[#1db954]/30">Auto</span>
-                    </h3>
-                    <p className="text-[11px] text-zinc-400">
-                      Pega el link de la playlist para autocompletar título, slug, descripción, portada y todo el tracklist.
-                    </p>
-                  </div>
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-full bg-[#1db954]/20 border border-[#1db954]/40 flex items-center justify-center text-[#1db954] flex-shrink-0">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-white flex items-center gap-2">
+                    <span>Autocompletar / Sincronizar con Spotify</span>
+                  </h3>
+                  <p className="text-[11px] text-zinc-400">
+                    Si ya hay pistas cargadas, podrás comparar diferencias antes de sobrescribir.
+                  </p>
                 </div>
               </div>
 
@@ -723,12 +906,12 @@ export default function AdminPage() {
                   type="button"
                   onClick={handleImportFromSpotify}
                   disabled={importingSpotify || !editingPlaylist.spotify_url}
-                  className="h-10 px-5 rounded-xl bg-[#1db954] hover:bg-[#1ed760] disabled:bg-[#1db954]/30 disabled:text-zinc-500 disabled:cursor-not-allowed text-black font-bold text-xs font-mono uppercase tracking-wider transition-all flex items-center justify-center gap-2 flex-shrink-0 shadow-[0_0_15px_rgba(29,185,84,0.25)]"
+                  className="h-10 px-5 rounded-xl bg-[#1db954] hover:bg-[#1ed760] disabled:bg-[#1db954]/30 disabled:text-zinc-500 disabled:cursor-not-allowed text-black font-bold text-xs font-mono uppercase tracking-wider transition-colors flex items-center justify-center gap-2 flex-shrink-0 whitespace-nowrap"
                 >
                   {importingSpotify ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin text-black" />
-                      <span>Cargando playlist...</span>
+                      <span>Cargando...</span>
                     </>
                   ) : (
                     <>
@@ -740,12 +923,89 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* 1. Metadatos Principales */}
+            {/* 1. Estado y Ficha del Lanzamiento */}
             <div className="space-y-4">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                <span>1. Ficha del Lanzamiento</span>
+                <span>1. Estado & Ficha del Lanzamiento</span>
               </h3>
+
+              {/* Selector de estado tipo despliegue real */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {([
+                  { value: 'published', label: 'Publicado', desc: 'Visible en el catálogo' },
+                  { value: 'announced', label: 'Anunciado (Próximamente)', desc: 'Tipo álbum previo con TBA y singles' },
+                  { value: 'draft', label: 'Borrador privado', desc: 'Solo visible dentro del Estudio' },
+                ] as const).map(opt => {
+                  const active = (editingPlaylist.status || 'published') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => setEditingPlaylist({ ...editingPlaylist, status: opt.value })}
+                      className={`p-3 rounded-xl border text-left transition-colors ${
+                        active
+                          ? opt.value === 'announced'
+                            ? 'bg-cyan-400/12 border-cyan-400/50 text-white'
+                            : opt.value === 'draft'
+                              ? 'bg-amber-400/10 border-amber-400/40 text-white'
+                              : 'bg-white/[0.08] border-white/40 text-white'
+                          : 'bg-[#060608] border-white/[0.08] text-[#8c8c96] hover:border-white/20 hover:text-zinc-200'
+                      }`}
+                    >
+                      <span className="block text-xs font-mono font-semibold">{opt.label}</span>
+                      <span className="block text-[11px] text-[#8c8c96] mt-0.5">{opt.desc}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Opciones extra cuando está anunciado */}
+              {editingPlaylist.status === 'announced' && (
+                <div className="p-4 rounded-xl bg-cyan-400/[0.04] border border-cyan-400/20 space-y-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label className="block text-xs font-mono uppercase text-cyan-200/80 mb-1.5">
+                        Etiqueta / Fecha estimada (TBA):
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="ej. Mitad de 2027, Pronto, Por confirmar"
+                        value={editingPlaylist.expected_release_label || ''}
+                        onChange={(e) => setEditingPlaylist({ ...editingPlaylist, expected_release_label: e.target.value })}
+                        className="w-full h-10 px-3.5 bg-[#060608] border border-cyan-400/25 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 font-mono"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-mono uppercase text-cyan-200/80 mb-1.5">
+                        Total previsto de canciones:
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        placeholder="ej. 14"
+                        value={editingPlaylist.target_count ?? ''}
+                        onChange={(e) => setEditingPlaylist({
+                          ...editingPlaylist,
+                          target_count: e.target.value ? Math.max(0, parseInt(e.target.value, 10) || 0) : 0,
+                        })}
+                        className="w-full h-10 px-3.5 bg-[#060608] border border-cyan-400/25 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 font-mono"
+                      />
+                    </div>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-mono text-zinc-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingPlaylist.hide_title_tba)}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, hide_title_tba: e.target.checked })}
+                      className="accent-cyan-400"
+                    />
+                    <span>Ocultar el título real en la vista pública (mostrar &ldquo;Próximo Lanzamiento&rdquo;)</span>
+                  </label>
+                </div>
+              )}
 
               <div className="space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -861,13 +1121,6 @@ export default function AdminPage() {
                 </div>
               </div>
 
-              <div className="flex items-start gap-2.5 px-3.5 py-2.5 rounded-xl bg-cyan-500/5 border border-cyan-500/20 text-[11px] text-cyan-300/90 font-sans">
-                <CheckCircle2 className="w-4 h-4 text-cyan-400 flex-shrink-0 mt-0.5" />
-                <span>
-                  Al guardar, las canciones de esta playlist se sincronizan con <code className="font-mono text-cyan-200">spotitracker_curator</code> y quedan marcadas como <strong>ya utilizadas</strong> para que no estén disponibles en nuevas playlists de Tune Tracker.
-                </span>
-              </div>
-
               <div>
                 <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
                   Descripción Corta:
@@ -886,16 +1139,20 @@ export default function AdminPage() {
             <div className="space-y-4 pt-4 border-t border-white/[0.08]">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
-                <span>2. Portada & Resplandor Ambiental (Ambient Glow)</span>
+                <span>2. Portada & Resplandor Ambiental</span>
               </h3>
 
               <div className="flex flex-col sm:flex-row gap-6 items-start">
-                {/* Portada Preview */}
-                <div className="relative aspect-square w-40 sm:w-48 rounded-xl overflow-hidden bg-[#060608] border border-white/[0.12] flex-shrink-0 flex items-center justify-center shadow-2xl">
+                <div className="relative aspect-square w-40 sm:w-44 rounded-xl overflow-hidden bg-[#060608] border border-white/[0.12] flex-shrink-0 flex items-center justify-center shadow-2xl">
                   {editingPlaylist.cover_url ? (
                     <Image src={editingPlaylist.cover_url} alt="Portada" fill unoptimized className="object-cover" />
                   ) : (
-                    <Disc className="w-12 h-12 text-[#3a3a44]" />
+                    <div className="text-center space-y-1.5">
+                      <Disc className="w-10 h-10 text-[#3a3a44] mx-auto" />
+                      {editingPlaylist.status === 'announced' && (
+                        <span className="block text-[10px] font-mono uppercase tracking-widest text-cyan-300/70">TBA</span>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -908,11 +1165,11 @@ export default function AdminPage() {
                       accept="image/*"
                       className="hidden"
                     />
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full">
+                    <div className="flex flex-wrap items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => fileInputRef.current?.click()}
-                        className="h-10 px-4 rounded-xl sm:rounded-full bg-white text-black font-semibold text-xs font-mono transition-all flex items-center justify-center gap-2 shadow-[0_0_12px_rgba(255,255,255,0.2)] hover:bg-zinc-200"
+                        className="h-10 px-4 rounded-full bg-white text-black font-semibold text-xs font-mono transition-colors inline-flex items-center justify-center gap-2 hover:bg-zinc-200"
                       >
                         <UploadCloud className="w-4 h-4" />
                         <span>Subir Portada</span>
@@ -921,14 +1178,14 @@ export default function AdminPage() {
                         <button
                           type="button"
                           onClick={() => setEditingPlaylist({ ...editingPlaylist, cover_url: '', dominant_color: '#262626' })}
-                          className="h-10 px-4 rounded-xl sm:rounded-full bg-[#181820] border border-white/[0.08] text-xs font-mono text-[#8c8c96] hover:text-red-400 flex items-center justify-center"
+                          className="h-10 px-4 rounded-full bg-[#181820] border border-white/[0.08] text-xs font-mono text-[#8c8c96] hover:text-red-400"
                         >
                           Quitar
                         </button>
                       )}
                     </div>
                     <p className="text-[11px] text-[#70707a] font-sans">
-                      Comprime automáticamente la imagen y extrae el resplandor ambiental.
+                      Si es un álbum anunciado, puedes dejar la portada vacía y aparecerá como &ldquo;Portada TBA&rdquo;.
                     </p>
                   </div>
 
@@ -948,40 +1205,36 @@ export default function AdminPage() {
                         }
                         setEditingPlaylist({ ...editingPlaylist, cover_url: url, dominant_color: color });
                       }}
-                      className="w-full px-4 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
                     />
                   </div>
 
-                  {/* Color dominante */}
-                  <div className="flex items-center gap-3">
-                    <div 
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div
                       className="w-6 h-6 rounded-full border border-white/30 shadow-md"
                       style={{ backgroundColor: editingPlaylist.dominant_color || '#262626' }}
                     />
-                    <span className="text-xs font-mono text-[#8c8c96]">Color Ambiental Extraído:</span>
+                    <span className="text-xs font-mono text-[#8c8c96]">Color Ambiental:</span>
                     <input
                       type="text"
                       value={editingPlaylist.dominant_color || '#262626'}
                       onChange={(e) => setEditingPlaylist({ ...editingPlaylist, dominant_color: e.target.value })}
-                      className="w-24 px-2 py-1 bg-[#060608] border border-white/[0.1] rounded-lg text-xs font-mono text-white text-center"
+                      className="w-24 h-8 px-2 bg-[#060608] border border-white/[0.1] rounded-lg text-xs font-mono text-white text-center"
                     />
                   </div>
                 </div>
               </div>
             </div>
 
-            {/* 3. Liner Notes & Historia */}
-            <div className="space-y-4 pt-4 border-t border-white/[0.08]">
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
-                  <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
-                  <span>3. Liner Notes & Memoria Conceptual</span>
-                </h3>
-                <span className="text-[11px] font-mono text-[#6e6e78]">Texto largo para la historia del ciclo</span>
-              </div>
+            {/* 3. Liner Notes */}
+            <div className="space-y-3 pt-4 border-t border-white/[0.08]">
+              <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
+                <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+                <span>3. Liner Notes & Memoria Conceptual</span>
+              </h3>
 
               <textarea
-                rows={5}
+                rows={4}
                 value={editingPlaylist.story || ''}
                 onChange={(e) => setEditingPlaylist({ ...editingPlaylist, story: e.target.value })}
                 placeholder="Escribe la historia detrás de este ciclo o lanzamiento..."
@@ -993,7 +1246,7 @@ export default function AdminPage() {
             <div className="space-y-4 pt-4 border-t border-white/[0.08]">
               <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
                 <Tag className="w-3.5 h-3.5 text-cyan-400" />
-                <span>4. Plataformas Externas & Etiquetas</span>
+                <span>4. Plataformas & Etiquetas</span>
               </h3>
 
               <div className="space-y-4">
@@ -1033,7 +1286,7 @@ export default function AdminPage() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-mono uppercase text-[#8c8c96] mb-1.5">
-                      Enlace de la Playlist en YouTube:
+                      Enlace en YouTube:
                     </label>
                     <input
                       type="url"
@@ -1050,7 +1303,7 @@ export default function AdminPage() {
                     </label>
                     <input
                       type="text"
-                      placeholder="TUNE TRACKER, METAL, ROCK, FAVORITOS"
+                      placeholder="TUNE TRACKER, METAL, ROCK"
                       value={tagInput}
                       onChange={(e) => setTagInput(e.target.value)}
                       className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
@@ -1060,97 +1313,27 @@ export default function AdminPage() {
               </div>
             </div>
 
-            {/* 5. Tracklist de Tune Tracker & Notas de Curaduría */}
+            {/* 5. Editor completo del Tracklist */}
             <div className="space-y-4 pt-4 border-t border-white/[0.08]">
-              <div className="flex flex-col xs:flex-row xs:items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
-                    <Music className="w-3.5 h-3.5 text-cyan-400" />
-                    <span>5. Tracklist & Notas por Canción</span>
-                  </h3>
-                  <p className="text-xs text-[#6e6e78] font-sans mt-0.5">
-                    Canciones sincronizadas desde Tune Tracker. Añade una nota personal a cada tema.
-                  </p>
-                </div>
-                <span className="text-xs font-mono text-[#9a9aa6] bg-white/[0.04] border border-white/[0.08] px-3 py-1 rounded-full self-start xs:self-auto flex-shrink-0 tabular-nums">
-                  {editingPlaylist.tracks?.length || 0} canciones
-                </span>
+              <div>
+                <h3 className="text-xs font-mono uppercase tracking-widest text-[#8c8c96] flex items-center gap-2 font-semibold">
+                  <Music className="w-3.5 h-3.5 text-cyan-400" />
+                  <span>5. Editor de Tracklist (Singles, TBA, Reordenar y Notas)</span>
+                </h3>
+                <p className="text-xs text-[#6e6e78] font-sans mt-0.5">
+                  Añade, edita, elimina o arrastra canciones para reordenar. Marca adelantos como <strong className="text-cyan-300">Single</strong> o pistas secretas como <strong className="text-zinc-300">TBA</strong>.
+                </p>
               </div>
 
-              <div className="divide-y divide-white/[0.05] rounded-xl border border-white/[0.08] bg-[#060608] overflow-hidden">
-                {editingPlaylist.tracks && editingPlaylist.tracks.length > 0 ? (
-                  (() => {
-                    const usedByKey = new Map<string, string>();
-                    const usedByUri = new Map<string, string>();
-                    playlists.forEach(p => {
-                      if (p.id === editingPlaylist.id) return;
-                      (p.tracks || []).forEach(pt => {
-                        const k = normalizeTrackKey(pt.title, pt.artist);
-                        if (!usedByKey.has(k)) usedByKey.set(k, p.title);
-                        const uri = pt.uri || (pt.spotify_track_id ? `spotify:track:${pt.spotify_track_id}` : '');
-                        if (uri && !usedByUri.has(uri)) usedByUri.set(uri, p.title);
-                      });
-                    });
-
-                    return editingPlaylist.tracks.map((track, idx) => {
-                      const trackUri = track.uri || (track.spotify_track_id ? `spotify:track:${track.spotify_track_id}` : '');
-                      const duplicateIn = usedByKey.get(normalizeTrackKey(track.title, track.artist)) || (trackUri ? usedByUri.get(trackUri) : undefined);
-
-                      return (
-                        <div
-                          key={track.id || idx}
-                          className="p-3 sm:px-4 sm:py-3 flex flex-col lg:flex-row lg:items-center gap-2.5 lg:gap-4 hover:bg-white/[0.02] transition-colors"
-                        >
-                          <div className="flex items-center justify-between gap-3 lg:w-[44%] min-w-0">
-                            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                              <span className="font-mono text-xs text-[#6e6e78] w-5 text-right flex-shrink-0 tabular-nums">
-                                {String(idx + 1).padStart(2, '0')}
-                              </span>
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 flex-wrap">
-                                  <p className="text-xs font-semibold text-white truncate">{track.title}</p>
-                                  {duplicateIn && (
-                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-[10px] font-mono text-amber-300">
-                                      Ya en &ldquo;{duplicateIn}&rdquo;
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="text-[11px] text-[#8c8c96] truncate">
-                                  {track.artist} {track.album && `• ${track.album}`}
-                                </p>
-                              </div>
-                            </div>
-
-                            {track.plays !== undefined && track.plays > 0 && (
-                              <div className="flex-shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#121217] border border-white/[0.08] text-[10px] font-mono text-zinc-300 tabular-nums">
-                                <Play className="w-2.5 h-2.5 text-cyan-400 fill-cyan-400" />
-                                <span>{track.plays}</span>
-                              </div>
-                            )}
-                          </div>
-
-                          <div className="flex-1 min-w-0">
-                            <input
-                              type="text"
-                              placeholder="Escribe una nota curatorial para este tema..."
-                              value={track.notes || ''}
-                              onChange={(e) => handleUpdateTrackNote(idx, e.target.value)}
-                              className="w-full h-9 px-3 bg-[#0c0c10] border border-white/[0.08] rounded-lg text-xs text-zinc-200 placeholder-[#555560] focus:outline-none focus:border-cyan-400/80 font-sans italic"
-                            />
-                          </div>
-                        </div>
-                      );
-                    });
-                  })()
-                ) : (
-                  <div className="p-8 text-center text-xs font-mono text-[#6e6e78]">
-                    No hay pistas cargadas en esta playlist.
-                  </div>
-                )}
-              </div>
+              <AdminTrackEditor
+                playlistId={editingPlaylist.id}
+                tracks={editingPlaylist.tracks || []}
+                allPlaylists={playlists}
+                onChange={(tracks) => setEditingPlaylist({ ...editingPlaylist, tracks })}
+              />
             </div>
 
-            {/* Botón de Guardado y Eliminación */}
+            {/* Barra inferior de guardado y eliminación */}
             <div className="pt-6 border-t border-white/[0.08] flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3 w-full">
               <div>
                 {!isCreating && (
@@ -1158,14 +1341,14 @@ export default function AdminPage() {
                     type="button"
                     onClick={() => handleDeletePlaylist(editingPlaylist)}
                     disabled={deletingId === editingPlaylist.id}
-                    className="h-11 sm:h-10 px-4 rounded-xl sm:rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 hover:text-red-300 text-xs font-mono transition-colors flex items-center justify-center gap-2 w-full sm:w-auto"
+                    className="h-10 px-4 rounded-xl sm:rounded-full bg-red-500/10 hover:bg-red-500/20 border border-red-500/20 text-red-400 hover:text-red-300 text-xs font-mono transition-colors inline-flex items-center justify-center gap-2 w-full sm:w-auto"
                   >
                     {deletingId === editingPlaylist.id ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
                     ) : (
                       <Trash2 className="w-3.5 h-3.5" />
                     )}
-                    <span>Eliminar Playlist</span>
+                    <span>Eliminar Lanzamiento</span>
                   </button>
                 )}
               </div>
@@ -1173,17 +1356,18 @@ export default function AdminPage() {
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => { setIsFormOpen(false); setIsCreating(false); setEditingPlaylist(null); }}
-                  className="h-11 sm:h-10 px-5 rounded-xl sm:rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono uppercase text-[#8c8c96] hover:text-white transition-colors flex items-center justify-center"
+                  onClick={confirmCloseForm}
+                  className="h-10 px-5 rounded-xl sm:rounded-full bg-[#16161d] border border-white/[0.08] text-xs font-mono uppercase text-[#a0a0aa] hover:text-white transition-colors inline-flex items-center justify-center"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
-                  className="h-11 sm:h-10 px-6 rounded-xl sm:rounded-full bg-white text-black font-bold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 transition-all flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,255,255,0.25)]"
+                  disabled={saving}
+                  className="h-10 px-6 rounded-xl sm:rounded-full bg-white text-black font-bold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 disabled:opacity-60 transition-colors inline-flex items-center justify-center gap-2 shadow-[0_0_16px_rgba(255,255,255,0.2)]"
                 >
-                  <Save className="w-4 h-4" />
-                  <span>Guardar Playlist</span>
+                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                  <span>{saving ? 'Guardando...' : 'Guardar Cambios'}</span>
                 </button>
               </div>
             </div>
@@ -1192,35 +1376,52 @@ export default function AdminPage() {
       )}
 
       {/* ======================================================== */}
-      {/* PESTAÑA: MIS PLAYLISTS DE TUNE TRACKER */}
+      {/* PESTAÑA: LANZAMIENTOS */}
       {/* ======================================================== */}
       {adminTab === 'playlists' && !isFormOpen && (
         <div className="space-y-5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-white/[0.08] gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between pb-4 border-b border-white/[0.08] gap-3">
             <div className="min-w-0">
               <h2 className="text-sm font-bold uppercase font-mono tracking-wider text-white flex items-center gap-2">
                 <Layers className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-                <span className="truncate">Playlists Sincronizadas ({playlists.length})</span>
+                <span className="truncate">Lanzamientos ({playlists.length})</span>
               </h2>
               <p className="text-xs text-[#8c8c96] font-sans mt-0.5">
-                Tabla <code className="text-zinc-300 font-mono">spotitracker_curator</code> en Supabase.
+                Publica selecciones, anuncia álbumes próximos o guarda borradores privados.
               </p>
             </div>
 
-            <div className="flex items-center gap-2 w-full sm:w-auto flex-shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleCreate}
-                className="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-white text-black font-semibold text-xs font-mono hover:bg-zinc-200 transition-colors whitespace-nowrap"
+                onClick={() => handleCreate('published')}
+                className="h-9 inline-flex items-center justify-center gap-1.5 px-4 rounded-full bg-white text-black font-semibold text-xs font-mono hover:bg-zinc-200 transition-colors whitespace-nowrap"
               >
                 <span className="text-base leading-none">+</span>
                 <span>Nueva playlist</span>
               </button>
               <button
                 type="button"
+                onClick={() => handleCreate('announced')}
+                className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-full bg-cyan-400/12 border border-cyan-400/35 text-cyan-300 font-semibold text-xs font-mono hover:bg-cyan-400/20 transition-colors whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Anunciar álbum</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => exportCatalogJson(playlists)}
+                className="h-9 inline-flex items-center justify-center gap-1.5 px-3.5 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#a0a0aa] hover:text-white transition-colors whitespace-nowrap"
+                title="Descargar respaldo JSON del catálogo"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Backup</span>
+              </button>
+              <button
+                type="button"
                 onClick={loadPlaylists}
                 disabled={syncing}
-                className="flex-1 sm:flex-initial h-9 inline-flex items-center justify-center gap-2 px-4 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#a0a0aa] hover:text-white transition-colors whitespace-nowrap disabled:opacity-60"
+                className="h-9 inline-flex items-center justify-center gap-2 px-3.5 rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 text-xs font-mono text-[#a0a0aa] hover:text-white transition-colors whitespace-nowrap disabled:opacity-60"
               >
                 <RefreshCw className={`w-3.5 h-3.5 text-cyan-400 flex-shrink-0 ${syncing ? 'animate-spin' : ''}`} />
                 <span>Sincronizar</span>
@@ -1228,46 +1429,98 @@ export default function AdminPage() {
             </div>
           </div>
 
+          {/* Filtros de estado en Estudio */}
+          {playlists.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {([
+                { key: 'ALL', label: `Todas (${counts.all})` },
+                { key: 'published', label: `Publicadas (${counts.published})` },
+                { key: 'announced', label: `Anunciadas (${counts.announced})` },
+                { key: 'draft', label: `Borradores (${counts.draft})` },
+              ] as const).map(tab => (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setStatusFilter(tab.key)}
+                  className={`h-8 px-3 rounded-full text-[11px] font-mono border transition-colors whitespace-nowrap flex-shrink-0 ${
+                    statusFilter === tab.key
+                      ? 'bg-white text-black border-white font-semibold'
+                      : 'bg-[#0d0d12] border-white/[0.08] text-[#9a9aa6] hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="space-y-3.5">
-            {playlists.length > 0 ? (
-              playlists.map((playlist) => {
-                const totalStreams = (playlist.tracks || []).reduce((acc, t) => acc + (t.plays || 0), 0);
-                const notesCount = (playlist.tracks || []).filter(t => t.notes && t.notes.trim().length > 0).length;
+            {filteredAdminPlaylists.length > 0 ? (
+              filteredAdminPlaylists.map((playlist) => {
+                const tracks = playlist.tracks || [];
+                const totalStreams = tracks.filter(t => !t.is_tba).reduce((acc, t) => acc + (t.plays || 0), 0);
+                const notesCount = tracks.filter(t => !t.is_tba && t.notes && t.notes.trim().length > 0).length;
+                const singlesCount = tracks.filter(t => !t.is_tba && t.is_single).length;
+                const status = playlist.status || 'published';
 
                 return (
                   <div
                     key={playlist.id}
-                    className="p-4 sm:p-5 rounded-2xl bg-[#0d0d12] border border-white/[0.08] hover:border-white/[0.18] transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl"
+                    className={`p-4 sm:p-5 rounded-2xl bg-[#0d0d12] border transition-colors flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-xl ${
+                      status === 'announced'
+                        ? 'border-cyan-400/25 hover:border-cyan-400/45'
+                        : status === 'draft'
+                          ? 'border-amber-400/20 hover:border-amber-400/40'
+                          : 'border-white/[0.08] hover:border-white/[0.18]'
+                    }`}
                   >
                     <div className="flex items-center gap-3.5 sm:gap-4 min-w-0 flex-1">
-                      {/* Portada Mini */}
                       <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-black border border-white/10 flex-shrink-0 flex items-center justify-center">
                         {playlist.cover_url ? (
                           <Image src={playlist.cover_url} alt="Cover" fill unoptimized={playlist.cover_url.startsWith('data:')} className="object-cover" />
                         ) : (
-                          <Disc className="w-7 h-7 text-[#454550]" />
+                          <Disc className={`w-7 h-7 ${status === 'announced' ? 'text-cyan-400/60' : 'text-[#454550]'}`} />
                         )}
                       </div>
 
                       <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-mono uppercase text-[#8c8c96]">
+                        <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-mono uppercase text-[#8c8c96]">
+                          {status === 'announced' && (
+                            <span className="px-2 py-0.5 rounded-full bg-cyan-400/15 border border-cyan-400/35 text-cyan-300 font-semibold">
+                              Próximamente
+                            </span>
+                          )}
+                          {status === 'draft' && (
+                            <span className="px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/35 text-amber-300 font-semibold inline-flex items-center gap-1">
+                              <Lock className="w-2.5 h-2.5" />
+                              Borrador
+                            </span>
+                          )}
                           <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-white">
                             {playlist.release_type || 'Semestral'}
                           </span>
-                          {playlist.period_str && (
-                            <>
-                              <span className="text-zinc-700">•</span>
-                              <span className="truncate">{playlist.period_str}</span>
-                            </>
+                          {playlist.expected_release_label && status === 'announced' && (
+                            <span className="text-cyan-300/80 truncate">{playlist.expected_release_label}</span>
                           )}
                         </div>
 
                         <h3 className="text-base font-bold text-white font-sans truncate">
                           {playlist.title}
+                          {status === 'announced' && playlist.hide_title_tba && (
+                            <span className="ml-2 text-[10px] font-mono uppercase text-zinc-400 font-normal">
+                              (título oculto al público)
+                            </span>
+                          )}
                         </h3>
 
                         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs font-mono text-[#7c7c88]">
-                          <span className="tabular-nums">{playlist.tracks?.length || 0} canciones</span>
+                          <span className="tabular-nums">{tracks.length} canciones</span>
+                          {singlesCount > 0 && (
+                            <>
+                              <span className="text-zinc-700">•</span>
+                              <span className="text-cyan-300 tabular-nums">{singlesCount} {singlesCount === 1 ? 'single' : 'singles'}</span>
+                            </>
+                          )}
                           {totalStreams > 0 && (
                             <>
                               <span className="text-zinc-700">•</span>
@@ -1287,7 +1540,6 @@ export default function AdminPage() {
                       </div>
                     </div>
 
-                    {/* Botones de Acción */}
                     <div className="grid grid-cols-1 xs:grid-cols-3 lg:flex items-center gap-2 w-full lg:w-auto flex-shrink-0 pt-3 lg:pt-0 border-t lg:border-t-0 border-white/[0.06]">
                       <Link
                         href={`/playlist/${playlist.slug}`}
@@ -1328,16 +1580,10 @@ export default function AdminPage() {
               <div className="py-20 px-6 text-center border border-dashed border-white/[0.08] rounded-2xl bg-[#0a0a0e] space-y-3">
                 <Disc className="w-10 h-10 text-[#3a3a44] mx-auto" />
                 <p className="font-mono text-xs text-[#8c8c96]">
-                  No se encontraron playlists en la base de datos de Tune Tracker.
+                  {statusFilter === 'ALL'
+                    ? 'No se encontraron playlists en la base de datos.'
+                    : 'No hay lanzamientos en esta categoría.'}
                 </p>
-                <button
-                  type="button"
-                  onClick={loadPlaylists}
-                  className="mt-2 h-9 inline-flex items-center gap-1.5 px-4 rounded-full bg-[#121217] border border-white/[0.08] text-xs font-mono text-zinc-300 hover:text-white transition-colors"
-                >
-                  <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Reintentar Sincronización</span>
-                </button>
               </div>
             )}
           </div>
@@ -1355,7 +1601,7 @@ export default function AdminPage() {
               <span>Perfil de Curador</span>
             </h2>
             <p className="text-xs text-[#8c8c96] font-sans mt-1">
-              Personaliza tu presentación pública en Molva.
+              Personaliza tu presentación pública en Molva (guardado localmente en este navegador).
             </p>
           </div>
 
@@ -1405,7 +1651,7 @@ export default function AdminPage() {
                     placeholder="O pegar URL de imagen..."
                     value={userProfile.avatarUrl || ''}
                     onChange={(e) => setUserProfile({ ...userProfile, avatarUrl: e.target.value })}
-                    className="w-full px-3.5 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                    className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
                   />
                 </div>
               </div>
@@ -1420,7 +1666,7 @@ export default function AdminPage() {
                   type="text"
                   value={userProfile.displayName || ''}
                   onChange={(e) => setUserProfile({ ...userProfile, displayName: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
+                  className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs text-white focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
@@ -1432,7 +1678,7 @@ export default function AdminPage() {
                   type="text"
                   disabled
                   value={userProfile.username}
-                  className="w-full px-3.5 py-2 bg-[#060608] border border-white/[0.04] rounded-xl text-xs font-mono text-[#60606a] cursor-not-allowed"
+                  className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.04] rounded-xl text-xs font-mono text-[#60606a] cursor-not-allowed"
                 />
               </div>
 
@@ -1445,7 +1691,7 @@ export default function AdminPage() {
                   placeholder="https://open.spotify.com/user/..."
                   value={userProfile.spotifyUrl || ''}
                   onChange={(e) => setUserProfile({ ...userProfile, spotifyUrl: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                  className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
                 />
               </div>
 
@@ -1458,7 +1704,7 @@ export default function AdminPage() {
                   placeholder="https://www.last.fm/user/Vrak_23"
                   value={userProfile.lastfmUrl || ''}
                   onChange={(e) => setUserProfile({ ...userProfile, lastfmUrl: e.target.value })}
-                  className="w-full px-3.5 py-2 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
+                  className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-xs font-mono text-zinc-300 focus:outline-none focus:border-cyan-400"
                 />
               </div>
             </div>
@@ -1478,7 +1724,7 @@ export default function AdminPage() {
             <div className="pt-4 border-t border-white/[0.08] flex justify-end">
               <button
                 type="submit"
-                className="w-full sm:w-auto h-11 sm:h-10 px-6 rounded-xl sm:rounded-full bg-white text-black font-bold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 transition-all flex items-center justify-center gap-2 shadow-[0_0_12px_rgba(255,255,255,0.2)]"
+                className="w-full sm:w-auto h-10 px-6 rounded-xl sm:rounded-full bg-white text-black font-bold text-xs font-mono uppercase tracking-wider hover:bg-zinc-200 transition-colors inline-flex items-center justify-center gap-2 shadow-[0_0_12px_rgba(255,255,255,0.2)]"
               >
                 <Save className="w-3.5 h-3.5" />
                 <span>Guardar Cambios</span>

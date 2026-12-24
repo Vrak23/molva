@@ -1,4 +1,5 @@
 export type ReleaseType = 'Semestral' | 'LP' | 'EP' | 'Single' | 'Mixtape' | 'Compilación' | 'Sesión';
+export type ReleaseStatus = 'published' | 'announced' | 'draft';
 
 export interface Track {
   id: string;
@@ -13,6 +14,11 @@ export interface Track {
   uri?: string;
   spotify_track_id?: string;
   youtube_video_id?: string;
+  // Metadatos editoriales / despliegue tipo álbum real
+  is_single?: boolean;
+  single_release_date?: string;
+  is_tba?: boolean; // Pista por anunciar / oculta en álbumes anunciados
+  is_featured?: boolean; // Pista clave / destacada
 }
 
 export interface Playlist {
@@ -26,20 +32,26 @@ export interface Playlist {
   spotify_url?: string;
   youtube_url?: string;
   tags?: string[];
-  
+
+  // Estado de publicación / despliegue tipo álbum
+  status?: ReleaseStatus;
+  expected_release_label?: string; // Ej: "Verano 2027", "Por confirmar"
+  hide_title_tba?: boolean; // Ocultar título real públicamente mientras está anunciado
+  featured_track_id?: string;
+
   // Metadatos de Lanzamiento tipo Álbum / Semestral
   release_date: string; // Fecha de creación / lanzamiento (YYYY-MM-DD o ISO)
   release_type: ReleaseType;
   catalog_number?: string;
   upcoming_album?: string;
-  
+
   // Metadatos específicos de ciclo de Tune Tracker
   cycle_year?: string;
   cycle_half?: string;
   period_str?: string;
   target_count?: number;
-  
-  // Metadatos del Creador / Curador (Vrak23)
+
+  // Metadatos del Creador / Curador (Vrak)
   creator_id?: string;
   creator_username: string;
   creator_name?: string;

@@ -27,7 +27,7 @@ export default function UserProfilePage() {
         const p = await getUserProfile(username);
         const userPlaylists = await getPlaylistsByCreator(username);
         setProfile(p);
-        setPlaylists(userPlaylists);
+        setPlaylists(userPlaylists.filter(pl => pl.status !== 'draft'));
 
         if (typeof window !== 'undefined') {
           const session = localStorage.getItem('canon_user_session');

@@ -1,46 +1,39 @@
 import { NextRequest, NextResponse } from 'next/server';
-
-const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'canon123';
-const BACKUP_PASSWORDS = ['canon123', 'xplegend23', 'canon'];
-
-const VRAK_USER = {
-  username: 'Vrak_23',
-  displayName: 'Vrak23',
-  email: 'rodrigodanielllanos2@gmail.com',
-  bio: 'Curador y Fundador en Tune Tracker y Molva.',
-  avatarUrl: '',
-  spotifyUrl: 'https://open.spotify.com',
-  lastfmUrl: 'https://www.last.fm/user/Vrak_23',
-};
+import {
+  AUTH_COOKIE_NAME,
+  VRAK_USER,
+  createSessionToken,
+  isRequestAuthenticated,
+  verifyCredentials,
+} from '@/lib/auth';
 
 export async function POST(req: NextRequest) {
   try {
-    const { password, identifier } = await req.json();
+    const { username, identifier, password } = await req.json();
+    const userInput = username ?? identifier ?? '';
 
-    if (!password) {
+    if (!String(userInput).trim() || !password) {
       return NextResponse.json(
-        { error: 'La contraseña de curador es obligatoria.' },
+        { error: 'Usuario y contraseña son obligatorios.' },
         { status: 400 }
       );
     }
 
-    const inputPass = String(password).trim();
-    const isValid = inputPass === ADMIN_PASSWORD || BACKUP_PASSWORDS.includes(inputPass);
-
-    if (!isValid) {
+    if (!verifyCredentials(String(userInput), String(password))) {
       return NextResponse.json(
-        { error: 'Contraseña de curador incorrecta.' },
+        { error: 'Credenciales incorrectas.' },
         { status: 401 }
       );
     }
 
+    const token = createSessionToken();
     const response = NextResponse.json({
       success: true,
       message: 'Sesión de curador iniciada.',
       user: VRAK_USER,
     });
 
-    response.cookies.set('canon_admin_auth', JSON.stringify(VRAK_USER), {
+    response.cookies.set(AUTH_COOKIE_NAME, token, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
@@ -55,20 +48,14 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const authCookie = req.cookies.get('canon_admin_auth');
-  if (authCookie?.value) {
-    try {
-      const user = JSON.parse(authCookie.value);
-      return NextResponse.json({ authenticated: true, user });
-    } catch {
-      return NextResponse.json({ authenticated: true, user: VRAK_USER });
-    }
+  if (isRequestAuthenticated(req)) {
+    return NextResponse.json({ authenticated: true, user: VRAK_USER });
   }
   return NextResponse.json({ authenticated: false });
 }
 
 export async function DELETE() {
   const response = NextResponse.json({ success: true, message: 'Sesión de curador cerrada.' });
-  response.cookies.delete('canon_admin_auth');
+  response.cookies.delete(AUTH_COOKIE_NAME);
   return response;
 }

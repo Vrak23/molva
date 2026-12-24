@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isRequestAuthenticated } from '@/lib/auth';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
@@ -23,6 +24,13 @@ function getSupabase(useDefault = false) {
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isRequestAuthenticated(req)) {
+      return NextResponse.json(
+        { success: false, error: 'No autorizado. Inicia sesión en el Estudio.' },
+        { status: 401 }
+      );
+    }
+
     const { id } = await req.json();
 
     if (!id) {

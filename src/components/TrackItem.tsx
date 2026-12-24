@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { Track } from '@/types';
-import { ChevronDown, ChevronUp, FileText, Play } from 'lucide-react';
+import { ChevronDown, ChevronUp, FileText, Play, Lock, Star } from 'lucide-react';
+import { formatLocalDateEs } from '@/lib/format-export';
 
 interface TrackItemProps {
   track: Track;
@@ -10,6 +11,7 @@ interface TrackItemProps {
   showPlays?: boolean;
   showDuration?: boolean;
   showNotesColumn?: boolean;
+  isTopStreamed?: boolean;
 }
 
 export function TrackItem({
@@ -18,6 +20,7 @@ export function TrackItem({
   showPlays = false,
   showDuration = false,
   showNotesColumn = false,
+  isTopStreamed = false,
 }: TrackItemProps) {
   const [isOpen, setIsOpen] = useState(Boolean(track.notes));
   const [isHovered, setIsHovered] = useState(false);
@@ -30,13 +33,63 @@ export function TrackItem({
     return `${minutes}:${seconds.toString().padStart(2, '0')}`;
   };
 
+  const displayPos = track.position || index + 1;
+
+  // Fila de pista por anunciar (TBA) tipo pre-save de álbum
+  if (track.is_tba) {
+    return (
+      <div className="py-2.5 px-2.5 sm:px-3.5 rounded-lg opacity-55 select-none">
+        <div className="flex items-center gap-2.5 sm:gap-3.5">
+          <div className="w-6 text-right flex-shrink-0 font-mono text-xs text-[#565660] tabular-nums">
+            {String(displayPos).padStart(2, '0')}
+          </div>
+
+          <div className="min-w-0 flex-1 flex items-center gap-2">
+            <Lock className="w-3 h-3 text-[#5e5e6a] flex-shrink-0" />
+            <div className="min-w-0">
+              <p className="text-[13px] sm:text-sm font-medium text-[#7e7e8a] italic truncate pr-1">
+                Pista por anunciar
+              </p>
+              <p className="text-[11px] font-mono uppercase tracking-[0.12em] text-[#555562]">
+                TBA
+              </p>
+            </div>
+          </div>
+
+          {showPlays && (
+            <div className="w-14 sm:w-20 flex-shrink-0 flex justify-end">
+              <span className="text-[11px] font-mono text-[#3d3d46] pr-2">—</span>
+            </div>
+          )}
+
+          {showDuration && (
+            <div className="hidden sm:flex w-12 flex-shrink-0 justify-end font-mono text-xs text-[#3d3d46]">
+              —
+            </div>
+          )}
+
+          {showNotesColumn && (
+            <div className="w-8 sm:w-[70px] flex-shrink-0" />
+          )}
+        </div>
+      </div>
+    );
+  }
+
   const hasNotes = Boolean(track.notes && track.notes.trim().length > 0);
+  const singleDate = track.single_release_date
+    ? formatLocalDateEs(track.single_release_date, undefined, 'short')
+    : '';
 
   return (
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
-      className="group py-2.5 px-2.5 sm:px-3.5 rounded-lg transition-colors duration-150 hover:bg-[#14141a]"
+      className={`group py-2.5 px-2.5 sm:px-3.5 rounded-lg transition-colors duration-150 ${
+        track.is_featured
+          ? 'bg-cyan-400/[0.04] hover:bg-cyan-400/[0.08]'
+          : 'hover:bg-[#14141a]'
+      }`}
     >
       <div className="flex items-center gap-2.5 sm:gap-3.5">
         {/* Número de Pista / Play Icon */}
@@ -44,21 +97,51 @@ export function TrackItem({
           {isHovered ? (
             <Play className="w-3.5 h-3.5 text-white fill-white translate-x-0.5" />
           ) : (
-            <span className="tabular-nums">{String(index + 1).padStart(2, '0')}</span>
+            <span className="tabular-nums">{String(displayPos).padStart(2, '0')}</span>
           )}
         </div>
 
-        {/* Título, Artista y Álbum */}
+        {/* Título, Badges, Artista y Álbum */}
         <div className="min-w-0 flex-1">
-          <h4 className="text-[13px] sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors leading-snug">
-            {track.title}
-          </h4>
+          <div className="flex items-center gap-2 min-w-0">
+            <h4 className="text-[13px] sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors leading-snug">
+              {track.title}
+            </h4>
+
+            {track.is_single && (
+              <span
+                title={singleDate ? `Single lanzado el ${singleDate}` : 'Single oficial'}
+                className="inline-flex items-center px-1.5 py-0.5 rounded bg-cyan-400/15 border border-cyan-400/30 text-[9px] font-mono font-semibold uppercase tracking-[0.12em] text-cyan-300 flex-shrink-0"
+              >
+                Single
+              </span>
+            )}
+
+            {track.is_featured && (
+              <span
+                title="Pista destacada"
+                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-white/[0.08] border border-white/[0.14] text-[9px] font-mono uppercase tracking-wider text-zinc-100 flex-shrink-0"
+              >
+                <Star className="w-2.5 h-2.5 fill-cyan-400 text-cyan-400" />
+                <span className="hidden xs:inline">Clave</span>
+              </span>
+            )}
+          </div>
+
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#8c8c96] truncate mt-0.5">
             <span className="truncate group-hover:text-zinc-200 transition-colors">{track.artist}</span>
             {track.album && (
               <>
                 <span className="text-[#454550] flex-shrink-0 hidden xs:inline">•</span>
                 <span className="text-[#656570] truncate hidden xs:inline">{track.album}</span>
+              </>
+            )}
+            {track.is_single && singleDate && (
+              <>
+                <span className="text-[#454550] flex-shrink-0 hidden sm:inline">•</span>
+                <span className="text-cyan-300/75 font-mono text-[10px] flex-shrink-0 hidden sm:inline">
+                  {singleDate}
+                </span>
               </>
             )}
           </div>
@@ -69,8 +152,12 @@ export function TrackItem({
           <div className="w-14 sm:w-20 flex-shrink-0 flex justify-end">
             {track.plays !== undefined && track.plays > 0 ? (
               <div
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0a0a0e] border border-white/[0.08] text-[10px] sm:text-[11px] font-mono text-zinc-300 group-hover:border-cyan-500/30 transition-colors"
-                title={`${track.plays} reproducciones en Tune Tracker`}
+                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border text-[10px] sm:text-[11px] font-mono transition-colors ${
+                  isTopStreamed
+                    ? 'bg-cyan-400/12 border-cyan-400/40 text-cyan-200'
+                    : 'bg-[#0a0a0e] border-white/[0.08] text-zinc-300 group-hover:border-cyan-500/30'
+                }`}
+                title={isTopStreamed ? `Más escuchada: ${track.plays} reproducciones` : `${track.plays} reproducciones en Tune Tracker`}
               >
                 <Play className="w-2.5 h-2.5 text-cyan-400 fill-cyan-400 flex-shrink-0" />
                 <span className="tabular-nums font-semibold">{track.plays.toLocaleString('es-ES')}</span>

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { Playlist, Track } from '@/types';
+import { isRequestAuthenticated } from '@/lib/auth';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
@@ -22,20 +23,34 @@ function getSupabase(useDefault = false) {
   return createClient(url, key);
 }
 
+function slugifyClean(text: string): string {
+  return text
+    .toString()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)+/g, '') || 'playlist';
+}
+
 function mapTracksForTuneTracker(tracks: Track[] = [], existingTracks: any[] = []) {
   return tracks.map((t, idx) => {
     const existing = existingTracks.find(
       (et: any) =>
-        (et.id && et.id === t.id) ||
+        (et.id && t.id && et.id === t.id) ||
         (et.uri && t.uri && et.uri === t.uri) ||
-        ((et.name || et.title) === t.title && et.artist === t.artist)
-    ) || existingTracks[idx] || {};
+        (!t.is_tba && (et.name || et.title) === t.title && et.artist === t.artist)
+    ) || {};
 
-    const uri = t.uri || existing.uri || (t.spotify_track_id ? `spotify:track:${t.spotify_track_id}` : undefined);
+    const uri = t.is_tba
+      ? undefined
+      : (t.uri || existing.uri || (t.spotify_track_id ? `spotify:track:${t.spotify_track_id}` : undefined));
+
+    const trackId = t.id || existing.id || uri || `track-${idx + 1}`;
 
     return {
       ...existing,
-      id: t.id || existing.id || uri || `track-${idx + 1}`,
+      id: trackId,
       name: t.title,
       title: t.title,
       artist: t.artist,
@@ -43,10 +58,14 @@ function mapTracksForTuneTracker(tracks: Track[] = [], existingTracks: any[] = [
       duration_ms: t.duration_ms ?? existing.duration_ms,
       plays: typeof t.plays === 'number' ? t.plays : (existing.plays ?? existing.count ?? 0),
       count: typeof t.plays === 'number' ? t.plays : (existing.count ?? existing.plays ?? 0),
-      notes: t.notes ?? existing.notes ?? '',
+      notes: t.notes ?? '',
       uri,
-      spotify_track_id: t.spotify_track_id ?? existing.spotify_track_id ?? '',
+      spotify_track_id: t.is_tba ? '' : (t.spotify_track_id ?? existing.spotify_track_id ?? ''),
       youtube_video_id: t.youtube_video_id ?? existing.youtube_video_id,
+      is_single: Boolean(t.is_single),
+      single_release_date: t.single_release_date || '',
+      is_tba: Boolean(t.is_tba),
+      is_featured: Boolean(t.is_featured),
     };
   });
 }
@@ -66,6 +85,13 @@ function deriveCycleFromReleaseDate(releaseDate?: string): { cycle_year: string;
 
 export async function POST(req: NextRequest) {
   try {
+    if (!isRequestAuthenticated(req)) {
+      return NextResponse.json(
+        { success: false, error: 'No autorizado. Inicia sesión en el Estudio.' },
+        { status: 401 }
+      );
+    }
+
     const playlist: Playlist = await req.json();
 
     if (!playlist || !playlist.id || !playlist.title) {
@@ -77,21 +103,15 @@ export async function POST(req: NextRequest) {
 
     let supabase = getSupabase();
 
-    // Verificar si ya existe la fila en spotitracker_curator
-    let { data: existingRow, error: fetchError } = await supabase
+    // Verificar si ya existe la fila y obtener slugs existentes para garantizar unicidad
+    let { data: allRows, error: fetchError } = await supabase
       .from('spotitracker_curator')
-      .select('*')
-      .eq('id', playlist.id)
-      .maybeSingle();
+      .select('*');
 
     if (fetchError && (fetchError.message.includes('Invalid API key') || fetchError.code === 'PGRST301')) {
       supabase = getSupabase(true);
-      const retry = await supabase
-        .from('spotitracker_curator')
-        .select('*')
-        .eq('id', playlist.id)
-        .maybeSingle();
-      existingRow = retry.data;
+      const retry = await supabase.from('spotitracker_curator').select('*');
+      allRows = retry.data;
       fetchError = retry.error;
     }
 
@@ -103,20 +123,60 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const existingSettings = existingRow?.settings || {};
-    const trackNotesMap: Record<string, string> = {};
-    if (playlist.tracks) {
-      playlist.tracks.forEach((t) => {
-        if (t.notes) trackNotesMap[t.id] = t.notes;
-      });
+    const rowsList = allRows || [];
+    const existingRow = rowsList.find((r: any) => r.id === playlist.id) || null;
+
+    // Resolver slug único entre todas las demás playlists
+    const baseSlug = slugifyClean(playlist.slug || playlist.title);
+    const takenSlugs = new Set<string>(
+      rowsList
+        .filter((r: any) => r.id !== playlist.id)
+        .map((r: any) => {
+          const m = r.settings?.molva || {};
+          return (m.slug || slugifyClean(m.title || r.settings?.playlist_name || r.id)).toLowerCase();
+        })
+    );
+    let finalSlug = baseSlug;
+    let suffix = 2;
+    while (takenSlugs.has(finalSlug.toLowerCase())) {
+      finalSlug = `${baseSlug}-${suffix}`;
+      suffix++;
     }
+
+    const existingSettings = existingRow?.settings || {};
+    const existingTracks = Array.isArray(existingRow?.selected_tracks) ? existingRow.selected_tracks : [];
+    const updatedTracks = mapTracksForTuneTracker(playlist.tracks || [], existingTracks);
+
+    const trackNotesMap: Record<string, string> = {};
+    const trackMetaMap: Record<string, { is_single?: boolean; single_release_date?: string; is_tba?: boolean; is_featured?: boolean }> = {};
+    let featuredTrackId = playlist.featured_track_id || '';
+
+    updatedTracks.forEach((t) => {
+      if (t.notes) trackNotesMap[t.id] = t.notes;
+      if (t.is_single || t.single_release_date || t.is_tba || t.is_featured) {
+        trackMetaMap[t.id] = {
+          ...(t.is_single ? { is_single: true } : {}),
+          ...(t.single_release_date ? { single_release_date: t.single_release_date } : {}),
+          ...(t.is_tba ? { is_tba: true } : {}),
+          ...(t.is_featured ? { is_featured: true } : {}),
+        };
+      }
+      if (t.is_featured && !featuredTrackId) {
+        featuredTrackId = t.id;
+      }
+    });
+
+    const resolvedStatus =
+      playlist.status === 'announced' || playlist.status === 'draft' || playlist.status === 'published'
+        ? playlist.status
+        : 'published';
 
     const updatedSettings = {
       ...existingSettings,
       playlist_name: playlist.title,
       molva: {
         title: playlist.title,
-        slug: playlist.slug,
+        slug: finalSlug,
         description: playlist.description || '',
         story: playlist.story || '',
         cover_url: playlist.cover_url || '',
@@ -128,15 +188,17 @@ export async function POST(req: NextRequest) {
         spotify_url: playlist.spotify_url || '',
         youtube_url: playlist.youtube_url || '',
         tags: playlist.tags || ['TUNE TRACKER'],
-        creator_name: playlist.creator_name || 'Vrak23',
+        creator_name: playlist.creator_name || 'Vrak',
         creator_avatar: playlist.creator_avatar || '',
+        status: resolvedStatus,
+        expected_release_label: playlist.expected_release_label || '',
+        hide_title_tba: resolvedStatus === 'announced' ? Boolean(playlist.hide_title_tba) : false,
+        featured_track_id: featuredTrackId,
         trackNotes: trackNotesMap,
+        trackMeta: trackMetaMap,
         synced_at: new Date().toISOString(),
       },
     };
-
-    const existingTracks = Array.isArray(existingRow?.selected_tracks) ? existingRow.selected_tracks : [];
-    const updatedTracks = mapTracksForTuneTracker(playlist.tracks || [], existingTracks);
 
     const isDefaultRow = playlist.id === 'default';
     const derivedCycle = deriveCycleFromReleaseDate(playlist.release_date);
@@ -155,7 +217,6 @@ export async function POST(req: NextRequest) {
         cycleYear = playlist.cycle_year!.trim();
         cycleHalf = playlist.cycle_half?.trim() || derivedCycle?.cycle_half || '1';
       } else if (playlist.cycle_year === '') {
-        // Marcada explícitamente como histórica / sin ciclo activo
         cycleYear = null;
         cycleHalf = null;
       } else if (existingRow?.cycle_year) {
@@ -192,7 +253,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ success: true, id: playlist.id });
+    return NextResponse.json({ success: true, id: playlist.id, slug: finalSlug });
   } catch (err: any) {
     console.error('Excepción en /api/playlist/save:', err);
     return NextResponse.json(

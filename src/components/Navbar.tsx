@@ -13,24 +13,14 @@ export function Navbar() {
 
   const checkUser = async () => {
     try {
-      const res = await fetch('/api/auth');
+      const res = await fetch('/api/auth', { cache: 'no-store' });
       const data = await res.json();
       if (data.authenticated && data.user) {
         setUser(data.user);
         return;
       }
+      localStorage.removeItem('canon_user_session');
     } catch {}
-
-    const localSession = localStorage.getItem('canon_user_session');
-    if (localSession) {
-      try {
-        const parsed = JSON.parse(localSession);
-        if (parsed && parsed.username) {
-          setUser(parsed);
-          return;
-        }
-      } catch {}
-    }
 
     setUser(null);
   };

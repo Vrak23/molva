@@ -53,14 +53,18 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
 
   // Mapear pistas de selected_tracks
   const rawTracks = Array.isArray(row.selected_tracks) ? row.selected_tracks : [];
+  const trackMetaMap = mergedMeta.trackMeta || {};
   const tracks: Track[] = rawTracks.map((t: any, index: number) => {
     const trackId = t.id || t.uri || `track-${row.id}-${index + 1}`;
     const cleanSpotifyId = t.uri && t.uri.startsWith('spotify:track:')
       ? t.uri.replace('spotify:track:', '')
       : (t.spotify_track_id || '');
 
+    const meta = trackMetaMap[trackId] || {};
     // Buscar si hay notas guardadas localmente para esta pista
-    const localTrack = localCustomization?.tracks?.find(lt => lt.title === (t.name || t.title) && lt.artist === t.artist);
+    const localTrack = localCustomization?.tracks?.find(
+      lt => lt.id === trackId || (lt.title === (t.name || t.title) && lt.artist === t.artist)
+    );
 
     return {
       id: trackId,
@@ -74,9 +78,18 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
       notes: mergedMeta.trackNotes?.[trackId] || localTrack?.notes || t.notes || '',
       spotify_track_id: cleanSpotifyId,
       uri: t.uri,
-      youtube_video_id: t.youtube_video_id
+      youtube_video_id: t.youtube_video_id,
+      is_single: Boolean(localTrack?.is_single ?? t.is_single ?? meta.is_single),
+      single_release_date: localTrack?.single_release_date || t.single_release_date || meta.single_release_date || '',
+      is_tba: Boolean(localTrack?.is_tba ?? t.is_tba ?? meta.is_tba),
+      is_featured: Boolean(localTrack?.is_featured ?? t.is_featured ?? meta.is_featured ?? (mergedMeta.featured_track_id && mergedMeta.featured_track_id === trackId)),
     };
   });
+
+  const resolvedStatus =
+    mergedMeta.status === 'announced' || mergedMeta.status === 'draft' || mergedMeta.status === 'published'
+      ? mergedMeta.status
+      : 'published';
 
   return {
     id: row.id || 'default',
@@ -89,6 +102,10 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     spotify_url: mergedMeta.spotify_url || '',
     youtube_url: mergedMeta.youtube_url || '',
     tags: mergedMeta.tags && mergedMeta.tags.length > 0 ? mergedMeta.tags : ['TUNE TRACKER', 'CURADURÍA'],
+    status: resolvedStatus,
+    expected_release_label: mergedMeta.expected_release_label || '',
+    hide_title_tba: Boolean(mergedMeta.hide_title_tba),
+    featured_track_id: mergedMeta.featured_track_id || '',
     release_date: mergedMeta.release_date || (row.updated_at ? row.updated_at.split('T')[0] : new Date().toISOString().split('T')[0]),
     release_type: mergedMeta.release_type || 'Semestral',
     catalog_number: mergedMeta.catalog_number || (cycleYear ? `TT-${cycleYear}-${cycleHalf || '01'}` : 'TT-01'),
@@ -99,7 +116,7 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     target_count: row.target_count || tracks.length,
     creator_id: row.user_id || 'Vrak_23',
     creator_username: 'Vrak_23',
-    creator_name: mergedMeta.creator_name || 'Vrak23',
+    creator_name: mergedMeta.creator_name || 'Vrak',
     creator_avatar: mergedMeta.creator_avatar || '',
     created_at: row.updated_at || new Date().toISOString(),
     updated_at: row.updated_at || new Date().toISOString(),
@@ -195,7 +212,7 @@ export async function getPlaylistBySlug(slug: string): Promise<Playlist | null> 
 }
 
 // Guardar o actualizar la personalización de la playlist
-export async function savePlaylist(playlist: Playlist): Promise<{ success: boolean; error?: string }> {
+export async function savePlaylist(playlist: Playlist): Promise<{ success: boolean; error?: string; slug?: string }> {
   // 1. Si estamos en el navegador, guardar siempre a través de /api/playlist/save para garantizar persistencia en la nube
   if (typeof window !== 'undefined') {
     try {
@@ -213,19 +230,22 @@ export async function savePlaylist(playlist: Playlist): Promise<{ success: boole
         };
       }
 
+      const resolvedSlug = data.slug || playlist.slug;
+      const savedPlaylist: Playlist = { ...playlist, slug: resolvedSlug };
+
       // Al guardarse con éxito en la nube, actualizar también copia local
       try {
         const rawMap = localStorage.getItem('molva_customizations_map') || '{}';
         const map = JSON.parse(rawMap);
         map[playlist.id] = {
-          ...playlist,
+          ...savedPlaylist,
           synced_at: new Date().toISOString(),
         };
         localStorage.setItem('molva_customizations_map', JSON.stringify(map));
-        await saveLocalPlaylist(playlist);
+        await saveLocalPlaylist(savedPlaylist);
       } catch {}
 
-      return { success: true };
+      return { success: true, slug: resolvedSlug };
     } catch (err: any) {
       console.error('Error de red al invocar /api/playlist/save:', err);
       return {
@@ -365,7 +385,7 @@ export async function getUserProfile(username: string = 'Vrak_23'): Promise<User
 
   return {
     username: 'Vrak_23',
-    displayName: customProfile.displayName || 'Vrak23',
+    displayName: customProfile.displayName || 'Vrak',
     email: customProfile.email || 'rodrigodanielllanos2@gmail.com',
     bio: customProfile.bio || 'Curador y creador sonoro en Tune Tracker y Molva. Compilaciones discográficas semestrales y memoria musical.',
     avatarUrl: customProfile.avatarUrl || '',
