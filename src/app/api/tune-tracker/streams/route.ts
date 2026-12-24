@@ -9,8 +9,22 @@ import {
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
+const DEFAULT_TUNE_TRACKER_API_URL = 'https://spotify-tracker-ruby.vercel.app';
+const TUNE_TRACKER_API_TIMEOUT_MS = 15000;
 
 export const dynamic = 'force-dynamic';
+
+function getTuneTrackerApiBaseUrl() {
+  const envUrl = process.env.TUNE_TRACKER_API_URL?.trim().replace(/^["']|["']$/g, '');
+  const base = envUrl && /^https?:\/\//.test(envUrl) ? envUrl : DEFAULT_TUNE_TRACKER_API_URL;
+  return base.replace(/\/+$/, '');
+}
+
+function getTuneTrackerApiKey() {
+  return (process.env.TUNE_TRACKER_API_KEY || process.env.MOLVA_API_KEY || '')
+    .trim()
+    .replace(/^["']|["']$/g, '');
+}
 
 function getSupabase(useDefault = false) {
   if (useDefault) {
@@ -68,6 +82,68 @@ async function fetchListensInRange(rangeStart: string, rangeEnd: string) {
   return all;
 }
 
+async function tryFetchStreamsFromTuneTrackerApi(payload: Record<string, any>): Promise<
+  | { status: 'ok'; data: any }
+  | { status: 'error'; httpStatus: number; error: string }
+  | { status: 'fallback'; reason: string }
+> {
+  const endpoint = `${getTuneTrackerApiBaseUrl()}/api/v1/molva/streams`;
+  const apiKey = getTuneTrackerApiKey();
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (apiKey) {
+    headers['x-api-key'] = apiKey;
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TUNE_TRACKER_API_TIMEOUT_MS);
+
+  try {
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+
+    const rawText = await res.text();
+    let json: any = null;
+    try {
+      json = rawText ? JSON.parse(rawText) : null;
+    } catch {
+      json = null;
+    }
+
+    if (res.ok && json?.success && Array.isArray(json?.results)) {
+      return { status: 'ok', data: json };
+    }
+
+    // Errores de autenticación o validación explícitos del servidor remoto no deben ocultarse
+    if (res.status === 400 || res.status === 401 || res.status === 403) {
+      return {
+        status: 'error',
+        httpStatus: res.status,
+        error: json?.error || `Tune-Tracker API devolvió HTTP ${res.status}.`,
+      };
+    }
+
+    // 404 (endpoint aún no desplegado) o 5xx -> fallback local seguro
+    return {
+      status: 'fallback',
+      reason: `Tune-Tracker API respondió HTTP ${res.status}`,
+    };
+  } catch (err: any) {
+    return {
+      status: 'fallback',
+      reason: err?.name === 'AbortError'
+        ? 'Tiempo de espera agotado al consultar Tune-Tracker API'
+        : (err?.message || 'Error de red al consultar Tune-Tracker API'),
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     if (!isRequestAuthenticated(req)) {
@@ -99,6 +175,42 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // 1. Prioridad: consumir la API oficial de Tune-Tracker como fuente única de verdad
+    const remoteResult = await tryFetchStreamsFromTuneTrackerApi({
+      tracks,
+      release_type: body?.release_type,
+      release_date: body?.release_date,
+      cycle_year: body?.cycle_year,
+      cycle_half: body?.cycle_half,
+      title: body?.title,
+      range_start: rangeStart,
+      range_end: rangeEnd,
+      allowYearFallback,
+    });
+
+    if (remoteResult.status === 'ok') {
+      return NextResponse.json({
+        success: true,
+        range_start: remoteResult.data.range_start || rangeStart,
+        range_end: remoteResult.data.range_end || rangeEnd,
+        results: remoteResult.data.results,
+        meta: {
+          ...(remoteResult.data.meta || {}),
+          source_mode: 'tune_tracker_api',
+        },
+      });
+    }
+
+    if (remoteResult.status === 'error') {
+      return NextResponse.json(
+        { success: false, error: remoteResult.error },
+        { status: remoteResult.httpStatus }
+      );
+    }
+
+    console.warn(`[molva] Fallback local de streams (${remoteResult.reason}).`);
+
+    // 2. Respaldo local (mientras Tune-Tracker API no esté desplegada o ante caída temporal)
     let supabase = getSupabase();
     const [unifiedHistory, listensInRange, profileRes] = await Promise.all([
       getUnifiedHistoryCached(),
@@ -123,6 +235,11 @@ export async function POST(req: NextRequest) {
       range_start: rangeStart,
       range_end: rangeEnd,
       results,
+      meta: {
+        served_by: 'molva-local-fallback',
+        source_mode: 'local_fallback',
+        fallback_reason: remoteResult.reason,
+      },
     });
   } catch (err: any) {
     console.error('Error en /api/tune-tracker/streams:', err);
