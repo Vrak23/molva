@@ -135,7 +135,7 @@ export function PlaylistCard({ playlist }: PlaylistCardProps) {
           <p className="text-xs text-[#8c8c96] line-clamp-2 leading-relaxed font-sans min-h-[2.45rem]">
             {isAnnounced && !playlist.description
               ? (rolloutSummary ? `Lanzamiento anunciado — ${rolloutSummary}.` : 'Lanzamiento anunciado. Detalles próximamente.')
-              : (playlist.description || playlist.period_str || 'Selección curada en Tune Tracker.')}
+              : (playlist.description || 'Selección curada en Tune Tracker.')}
           </p>
         </div>
 

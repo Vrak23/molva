@@ -69,7 +69,11 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
         ? 'Compilación Anual'
         : 'Periodo Semestral';
 
-  const defaultDesc = `Selección curada en Tune Tracker para el ciclo ${periodStr}. Generada con historial analítico y curaduría discográfica personal.`;
+  const defaultDesc = cycleYear && cycleHalf
+    ? `Selección curada en Tune Tracker para el ciclo ${cycleYear} (${cycleHalf === '1' ? '1ra Mitad' : '2da Mitad'}). Generada con historial analítico y curaduría discográfica personal.`
+    : isCompilation
+      ? 'Compilación anual curada en Tune Tracker. Generada con historial analítico y curaduría discográfica personal.'
+      : 'Selección curada en Tune Tracker. Generada con historial analítico y curaduría discográfica personal.';
 
   // Mapear pistas de selected_tracks
   const rawTracks = Array.isArray(row.selected_tracks) ? row.selected_tracks : [];

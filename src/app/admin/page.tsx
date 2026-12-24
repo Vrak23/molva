@@ -1477,7 +1477,7 @@ export default function AdminPage() {
                         }}
                         className="h-8 px-3 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] text-[11px] font-mono text-zinc-300 transition-colors whitespace-nowrap"
                       >
-                        {editingPlaylist.release_type === 'Compilación' ? 'Sugerir 1 Dic — Lanz.' : 'Sugerir rango ciclo'}
+                        {editingPlaylist.release_type === 'Compilación' ? 'Sugerir 1 Ene — 15/20 Dic' : 'Sugerir rango ciclo'}
                       </button>
 
                       <button
@@ -1539,8 +1539,8 @@ export default function AdminPage() {
 
                   <p className="text-[11px] text-[#7c7c88] font-sans leading-relaxed">
                     {editingPlaylist.release_type === 'Compilación'
-                      ? 'Compilación de fin de año sin ciclo fijo: por defecto toma del 1 de diciembre hasta la fecha de lanzamiento (ej. 10, 15 o 20 de diciembre).'
-                      : 'Define exactamente qué periodo del historial de Tune Tracker se contabiliza para las reproducciones de cada canción.'}
+                      ? 'Compilación anual sin ciclo fijo: por defecto toma del 1 de enero al 15 de diciembre (The Found Lights) o 20 de diciembre (Steps). Este rango es interno y no se muestra en la playlist pública.'
+                      : 'Define exactamente qué periodo del historial de Tune Tracker se contabiliza para las reproducciones de cada canción (solo visible en el Estudio).'}
                   </p>
                 </div>
               </div>

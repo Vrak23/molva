@@ -241,12 +241,6 @@ export default function PlaylistDetailPage() {
             <span className="px-2.5 py-0.5 rounded-full bg-white/[0.08] text-white font-semibold text-[10px]">
               {playlist.release_type || 'Semestral'}
             </span>
-            {playlist.period_str && !isAnnounced && (
-              <>
-                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
-                <span className="text-zinc-300">{playlist.period_str}</span>
-              </>
-            )}
           </div>
 
           <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white font-sans leading-[1.08] break-words">

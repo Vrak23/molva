@@ -55,9 +55,16 @@ export function getDefaultRangeForPlaylist(opts: {
   // Compilaciones de fin de año (Steps, The Found Lights, o tipo Compilación)
   if (type === 'compilación' || type === 'compilacion' || /steps|found lights/.test(title)) {
     const year = ymdMatch ? ymdMatch[1] : (opts.cycleYear || new Date().getFullYear().toString());
-    const endDate = ymdMatch ? `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}` : `${year}-12-20`;
+    let endDate = `${year}-12-20`;
+    if (/found lights/.test(title)) {
+      endDate = `${year}-12-15`;
+    } else if (/steps/.test(title)) {
+      endDate = `${year}-12-20`;
+    } else if (ymdMatch) {
+      endDate = `${ymdMatch[1]}-${ymdMatch[2]}-${ymdMatch[3]}`;
+    }
     return {
-      range_start: `${year}-12-01`,
+      range_start: `${year}-01-01`,
       range_end: endDate,
     };
   }
