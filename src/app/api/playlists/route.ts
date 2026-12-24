@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { isRequestAuthenticated } from '@/lib/auth';
 import {
   buildListenArtworkIndex,
+  extractSpotifyIdFromTrack,
   mergeDraftIntoCuratorRow,
   resolveTrackArtwork,
 } from '@/lib/tune-tracker';
@@ -12,6 +13,28 @@ const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
+
+const oembedCoverCache = new Map<string, string>();
+
+async function fetchSpotifyOembedCover(spId: string): Promise<string> {
+  if (oembedCoverCache.has(spId)) return oembedCoverCache.get(spId)!;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const res = await fetch(
+      `https://open.spotify.com/oembed?url=${encodeURIComponent(`https://open.spotify.com/track/${spId}`)}`,
+      { signal: controller.signal, next: { revalidate: 86400 } }
+    );
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const data = await res.json();
+    const url = typeof data?.thumbnail_url === 'string' ? data.thumbnail_url.trim() : '';
+    if (url) oembedCoverCache.set(spId, url);
+    return url;
+  } catch {
+    return '';
+  }
+}
 
 function getSupabase(useDefault = false) {
   if (useDefault) {
@@ -88,7 +111,7 @@ export async function GET(req: NextRequest) {
         .select('spotify_track_id,track_name,artist_name,image_url')
         .not('image_url', 'is', null)
         .order('played_at', { ascending: false })
-        .limit(1500),
+        .limit(4000),
     ]);
 
     // Si la clave del entorno de Vercel falló por "Invalid API key", reintentar con la clave pública verificada
@@ -103,7 +126,7 @@ export async function GET(req: NextRequest) {
           .select('spotify_track_id,track_name,artist_name,image_url')
           .not('image_url', 'is', null)
           .order('played_at', { ascending: false })
-          .limit(1500),
+          .limit(4000),
       ]);
     }
 
@@ -129,7 +152,7 @@ export async function GET(req: NextRequest) {
         nextRow = mergeDraftIntoCuratorRow(row, draftsMap[draftKey]);
       }
 
-      // Enriquecer cada pista no-TBA con su carátula de spotitracker_listens
+      // Enriquecer cada pista no-TBA con su carátula de spotitracker_listens o caché oEmbed
       const tracks = Array.isArray(nextRow.selected_tracks) ? nextRow.selected_tracks : [];
       const tracksWithArt = tracks.map((t: any, idx: number) => {
         const trackId = t.id || t.uri || `track-${nextRow.id}-${idx + 1}`;
@@ -137,7 +160,12 @@ export async function GET(req: NextRequest) {
         const isTba = Boolean(t.is_tba || meta.is_tba);
         if (isTba) return t;
         const cover = resolveTrackArtwork(t, artworkIndex);
-        return cover ? { ...t, cover_url: cover } : t;
+        if (cover) return { ...t, cover_url: cover };
+        const spId = extractSpotifyIdFromTrack(t);
+        if (spId && oembedCoverCache.has(spId)) {
+          return { ...t, cover_url: oembedCoverCache.get(spId)! };
+        }
+        return t;
       });
 
       return {
@@ -145,6 +173,34 @@ export async function GET(req: NextRequest) {
         selected_tracks: tracksWithArt,
       };
     });
+
+    // Resolver hasta 15 portadas aún faltantes vía Spotify oEmbed (solo pistas nuevas/no cacheadas)
+    const missingSpIds = new Set<string>();
+    for (const row of enrichedRows) {
+      for (const t of row.selected_tracks || []) {
+        if (t.is_tba || t.cover_url) continue;
+        const spId = extractSpotifyIdFromTrack(t);
+        if (spId && !oembedCoverCache.has(spId)) {
+          missingSpIds.add(spId);
+          if (missingSpIds.size >= 15) break;
+        }
+      }
+      if (missingSpIds.size >= 15) break;
+    }
+
+    if (missingSpIds.size > 0) {
+      await Promise.all(Array.from(missingSpIds).map((id) => fetchSpotifyOembedCover(id)));
+      for (const row of enrichedRows) {
+        row.selected_tracks = (row.selected_tracks || []).map((t: any) => {
+          if (t.is_tba || t.cover_url) return t;
+          const spId = extractSpotifyIdFromTrack(t);
+          if (spId && oembedCoverCache.has(spId)) {
+            return { ...t, cover_url: oembedCoverCache.get(spId)! };
+          }
+          return t;
+        });
+      }
+    }
 
     const filteredRows = isAdmin
       ? enrichedRows
