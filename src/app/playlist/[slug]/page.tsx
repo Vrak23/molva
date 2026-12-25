@@ -255,7 +255,7 @@ export default function PlaylistDetailPage() {
             >
               {playlist.creator_avatar ? (
                 <div className="relative w-5 h-5 rounded-full overflow-hidden border border-zinc-700 flex-shrink-0">
-                  <Image src={playlist.creator_avatar} alt="Avatar" fill unoptimized={playlist.creator_avatar.startsWith('data:')} className="object-cover" />
+                  <Image src={playlist.creator_avatar} alt="Avatar" fill unoptimized className="object-cover" />
                 </div>
               ) : (
                 <User className="w-3.5 h-3.5 text-[#6c6c76]" />

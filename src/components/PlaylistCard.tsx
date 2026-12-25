@@ -107,7 +107,7 @@ export function PlaylistCard({ playlist }: PlaylistCardProps) {
                     src={playlist.creator_avatar}
                     alt={playlist.creator_username}
                     fill
-                    unoptimized={playlist.creator_avatar.startsWith('data:')}
+                    unoptimized
                     className="object-cover"
                   />
                 </div>

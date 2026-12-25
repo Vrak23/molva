@@ -52,7 +52,7 @@ export function ArtworkModal({ isOpen, onClose, imageUrl, title }: ArtworkModalP
             src={imageUrl}
             alt={title}
             fill
-            unoptimized={imageUrl.startsWith('data:')}
+            unoptimized
             sizes="(max-width: 640px) 100vw, 576px"
             className="object-contain"
           />

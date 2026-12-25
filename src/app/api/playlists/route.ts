@@ -6,6 +6,7 @@ import {
   extractSpotifyIdFromTrack,
   mergeDraftIntoCuratorRow,
   resolveTrackArtwork,
+  upgradeSpotifyImageUrl,
 } from '@/lib/tune-tracker';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
@@ -28,7 +29,8 @@ async function fetchSpotifyOembedCover(spId: string): Promise<string> {
     clearTimeout(timer);
     if (!res.ok) return '';
     const data = await res.json();
-    const url = typeof data?.thumbnail_url === 'string' ? data.thumbnail_url.trim() : '';
+    const rawUrl = typeof data?.thumbnail_url === 'string' ? data.thumbnail_url.trim() : '';
+    const url = upgradeSpotifyImageUrl(rawUrl);
     if (url) oembedCoverCache.set(spId, url);
     return url;
   } catch {
@@ -168,8 +170,19 @@ export async function GET(req: NextRequest) {
         return t;
       });
 
+      const upgradedCover = molva.cover_url ? upgradeSpotifyImageUrl(molva.cover_url) : molva.cover_url;
+
       return {
         ...nextRow,
+        settings: upgradedCover
+          ? {
+              ...(nextRow.settings || {}),
+              molva: {
+                ...(nextRow.settings?.molva || {}),
+                cover_url: upgradedCover,
+              },
+            }
+          : nextRow.settings,
         selected_tracks: tracksWithArt,
       };
     });

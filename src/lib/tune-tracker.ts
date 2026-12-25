@@ -42,12 +42,23 @@ export function isCycleClosed(cycleYear?: string | null, cycleHalf?: string | nu
   return nowMs > endMs;
 }
 
+export function upgradeSpotifyImageUrl(url?: string | null): string {
+  if (!url || typeof url !== 'string') return '';
+  const trimmed = url.trim();
+  if (!trimmed || trimmed.startsWith('data:')) return trimmed;
+  return trimmed
+    .replace('ab67706c0000da84', 'ab67706c0000bebb')
+    .replace('ab67616d00001e02', 'ab67616d0000b273')
+    .replace('ab67616d00004851', 'ab67616d0000b273');
+}
+
 export function buildListenArtworkIndex(listens: any[] = []): ListenArtworkIndex {
   const bySpotifyId = new Map<string, string>();
   const byTrackArtist = new Map<string, string>();
 
   for (const row of listens) {
-    const img = typeof row?.image_url === 'string' ? row.image_url.trim() : '';
+    const rawImg = typeof row?.image_url === 'string' ? row.image_url.trim() : '';
+    const img = upgradeSpotifyImageUrl(rawImg);
     if (!img) continue;
 
     const spId = typeof row?.spotify_track_id === 'string' ? row.spotify_track_id.trim() : '';
@@ -67,7 +78,7 @@ export function buildListenArtworkIndex(listens: any[] = []): ListenArtworkIndex
 export function resolveTrackArtwork(track: any, index: ListenArtworkIndex): string {
   if (track?.is_tba) return '';
   if (typeof track?.cover_url === 'string' && track.cover_url.trim()) {
-    return track.cover_url.trim();
+    return upgradeSpotifyImageUrl(track.cover_url);
   }
   const spId = extractSpotifyIdFromTrack(track);
   if (spId && index.bySpotifyId.has(spId)) {

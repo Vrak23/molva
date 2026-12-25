@@ -3,6 +3,7 @@ import { Playlist, Track, UserProfile } from '@/types';
 import { INITIAL_MOCK_PLAYLISTS } from './mock-data';
 import { getLocalPlaylists, saveLocalPlaylist, deleteLocalPlaylist } from './local-storage-db';
 import { formatRangePeriodLabel, getDefaultRangeForPlaylist } from './tune-tracker-streams';
+import { upgradeSpotifyImageUrl } from './tune-tracker';
 
 const DEFAULT_SUPABASE_URL = 'https://znbihwazambtwjwizmsn.supabase.co';
 const DEFAULT_ANON_KEY = 'sb_publishable_C7JjbD4TMFzBGysYO835GQ_s1rRzvm-';
@@ -107,7 +108,7 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
       single_release_date: localTrack?.single_release_date || t.single_release_date || meta.single_release_date || '',
       is_tba: Boolean(localTrack?.is_tba ?? t.is_tba ?? meta.is_tba),
       is_featured: Boolean(localTrack?.is_featured ?? t.is_featured ?? meta.is_featured ?? (mergedMeta.featured_track_id && mergedMeta.featured_track_id === trackId)),
-      cover_url: localTrack?.cover_url || t.cover_url || '',
+      cover_url: upgradeSpotifyImageUrl(localTrack?.cover_url || t.cover_url || ''),
       first_played: localTrack?.first_played || t.first_played || t.first || '',
       is_surge_or_peak: Boolean(localTrack?.is_surge_or_peak ?? t.is_surge_or_peak ?? t.isSurgeOrPeak),
       is_past_stage: Boolean(localTrack?.is_past_stage ?? t.is_past_stage ?? t.isPastYear ?? t.isFromPastStage),
@@ -125,7 +126,7 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     title: rawTitle,
     description: mergedMeta.description || defaultDesc,
     story: mergedMeta.story || '',
-    cover_url: mergedMeta.cover_url || '',
+    cover_url: upgradeSpotifyImageUrl(mergedMeta.cover_url || ''),
     dominant_color: mergedMeta.dominant_color || '#262626',
     spotify_url: mergedMeta.spotify_url || '',
     youtube_url: mergedMeta.youtube_url || '',

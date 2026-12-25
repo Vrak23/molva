@@ -700,7 +700,7 @@ export default function AdminPage() {
     if (!file || !editingPlaylist) return;
 
     try {
-      const optimizedBase64 = await compressImage(file, 800, 0.85);
+      const optimizedBase64 = await compressImage(file, 1400, 0.92);
       const color = await extractDominantColor(optimizedBase64);
 
       setEditingPlaylist({
@@ -708,7 +708,7 @@ export default function AdminPage() {
         cover_url: optimizedBase64,
         dominant_color: color,
       });
-      showNotification('Portada optimizada y halo ambiental calculado.');
+      showNotification('Portada optimizada en alta resolución y halo ambiental calculado.');
     } catch {
       showNotification('Error al procesar la imagen.');
     }
@@ -720,7 +720,7 @@ export default function AdminPage() {
     if (!file) return;
 
     try {
-      const optimizedBase64 = await compressImage(file, 400, 0.85);
+      const optimizedBase64 = await compressImage(file, 512, 0.92);
       setUserProfile((prev) => ({ ...prev, avatarUrl: optimizedBase64 }));
       showNotification('Foto de perfil optimizada.');
     } catch {

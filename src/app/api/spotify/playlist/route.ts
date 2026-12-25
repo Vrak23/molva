@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { upgradeSpotifyImageUrl } from '@/lib/tune-tracker';
 
 export const dynamic = 'force-dynamic';
 
@@ -124,7 +125,8 @@ async function fetchFromOfficialSpotifyApi(playlistId: string, clientId: string,
       };
     });
 
-  const coverUrl = data.images && data.images.length > 0 ? data.images[0].url : '';
+  const rawCoverUrl = data.images && data.images.length > 0 ? data.images[0].url : '';
+  const coverUrl = upgradeSpotifyImageUrl(rawCoverUrl);
 
   return {
     source: 'spotify_api',
@@ -163,7 +165,8 @@ async function fetchFromSpotifyPublicEmbed(playlistId: string) {
     const title = entity.title || entity.name || 'Playlist de Spotify';
     let coverUrl = '';
     if (entity.coverArt?.sources && entity.coverArt.sources.length > 0) {
-      coverUrl = entity.coverArt.sources[0].url || '';
+      const sorted = [...entity.coverArt.sources].sort((a: any, b: any) => (b.width || 0) - (a.width || 0));
+      coverUrl = upgradeSpotifyImageUrl(sorted[0]?.url || entity.coverArt.sources[0].url || '');
     }
 
     // Intentar obtener descripción de meta tag si está disponible
