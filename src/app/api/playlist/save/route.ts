@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
         hide_title_tba: resolvedStatus === 'announced' ? Boolean(playlist.hide_title_tba) : false,
         use_collage_cover: Boolean(playlist.use_collage_cover),
         featured_track_id: featuredTrackId,
-        source_draft_key: playlist.source_draft_key || '',
+        source_draft_key: playlist.source_draft_key || existingSettings?.molva?.source_draft_key || '',
         range_start: playlist.range_start || '',
         range_end: playlist.range_end || '',
         trackNotes: trackNotesMap,

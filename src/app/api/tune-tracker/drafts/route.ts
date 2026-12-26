@@ -48,7 +48,7 @@ export async function GET(req: NextRequest) {
         .not('image_url', 'is', null)
         .order('played_at', { ascending: false })
         .limit(1500),
-      supabase.from('spotitracker_curator').select('id,settings'),
+      supabase.from('spotitracker_curator').select('id,cycle_year,cycle_half,settings'),
     ]);
 
     if (profileRes.error && (profileRes.error.message.includes('Invalid API key') || profileRes.error.code === 'PGRST301')) {
@@ -61,7 +61,7 @@ export async function GET(req: NextRequest) {
           .not('image_url', 'is', null)
           .order('played_at', { ascending: false })
           .limit(1500),
-        supabase.from('spotitracker_curator').select('id,settings'),
+        supabase.from('spotitracker_curator').select('id,cycle_year,cycle_half,settings'),
       ]);
     }
 
@@ -72,19 +72,28 @@ export async function GET(req: NextRequest) {
     const artworkIndex = buildListenArtworkIndex(listensRes.data || []);
     const draftsMap = profileRes.data?.state?.curatorDrafts || {};
 
-    // Detectar qué borradores ya tienen una playlist vinculada en Molva
+    // Detectar qué borradores ya tienen una playlist en Molva (por source_draft_key o por Año + Semestre)
     const linkedByDraftKey = new Map<string, { id: string; title: string }>();
     (curatorRes.data || []).forEach((r: any) => {
-      const dk = r?.settings?.molva?.source_draft_key;
+      const molva = r?.settings?.molva || {};
+      const info = {
+        id: r.id,
+        title: molva.title || r?.settings?.playlist_name || r.id,
+      };
+      const dk = molva.source_draft_key;
       if (dk) {
-        linkedByDraftKey.set(dk, {
-          id: r.id,
-          title: r?.settings?.molva?.title || r?.settings?.playlist_name || r.id,
-        });
+        linkedByDraftKey.set(String(dk), info);
+      }
+      const releaseType = String(molva.release_type || '').toLowerCase();
+      if (releaseType !== 'compilación' && releaseType !== 'compilacion' && r.cycle_year && r.cycle_half) {
+        const cycleKey = `${r.cycle_year}-${r.cycle_half}`;
+        if (!linkedByDraftKey.has(cycleKey)) {
+          linkedByDraftKey.set(cycleKey, info);
+        }
       }
     });
 
-    const drafts = Object.entries(draftsMap)
+    const allDrafts = Object.entries(draftsMap)
       .map(([key, raw]: [string, any]) => {
         if (!raw || typeof raw !== 'object') return null;
         const cycleKey = String(raw.cycleKey || key);
@@ -125,13 +134,21 @@ export async function GET(req: NextRequest) {
           tracks,
         };
       })
-      .filter(Boolean)
+      .filter(Boolean);
+
+    // Ocultar borradores que ya existen en Molva (en borrador, anunciados o publicados)
+    const drafts = allDrafts
+      .filter((d: any) => !d.linkedPlaylist)
       .sort((a: any, b: any) => {
         if (a.year !== b.year) return String(b.year).localeCompare(String(a.year));
         return String(b.half).localeCompare(String(a.half));
       });
 
-    return NextResponse.json({ success: true, drafts });
+    return NextResponse.json({
+      success: true,
+      drafts,
+      totalInTuneTracker: allDrafts.length,
+    });
   } catch (err: any) {
     console.error('Excepción en /api/tune-tracker/drafts:', err);
     return NextResponse.json(

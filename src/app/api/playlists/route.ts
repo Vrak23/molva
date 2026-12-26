@@ -4,6 +4,7 @@ import { isRequestAuthenticated } from '@/lib/auth';
 import {
   buildListenArtworkIndex,
   extractSpotifyIdFromTrack,
+  hasDraftSyncDiff,
   mergeDraftIntoCuratorRow,
   resolveTrackArtwork,
   upgradeSpotifyImageUrl,
@@ -142,16 +143,26 @@ export async function GET(req: NextRequest) {
 
     const draftsMap = profileRes.data?.state?.curatorDrafts || {};
     const artworkIndex = buildListenArtworkIndex(listensRes.data || []);
+    const dirtyRowIds = new Set<string>();
 
     const enrichedRows = (curatorRes.data || []).map((row: any) => {
       const molva = row?.settings?.molva || {};
-      const draftKey = molva.source_draft_key;
       const status = molva.status || 'published';
+      const releaseType = String(molva.release_type || '').toLowerCase();
+      const isCompilation = releaseType === 'compilación' || releaseType === 'compilacion';
+      const inferredCycleKey =
+        !isCompilation && row.cycle_year && row.cycle_half
+          ? `${row.cycle_year}-${row.cycle_half}`
+          : '';
+      const draftKey = molva.source_draft_key || inferredCycleKey;
 
-      // Sincronizar en vivo con el borrador de Tune Tracker cuando está en Estudio o es un lanzamiento Anunciado
+      // Si no está publicada (draft o announced), manda Tune Tracker: sincronizar tracklist en vivo
       let nextRow = row;
-      if (draftKey && draftsMap[draftKey] && (isAdmin || status === 'announced')) {
+      if (status !== 'published' && draftKey && draftsMap[draftKey]) {
         nextRow = mergeDraftIntoCuratorRow(row, draftsMap[draftKey]);
+        if (hasDraftSyncDiff(row, nextRow)) {
+          dirtyRowIds.add(String(row.id));
+        }
       }
 
       // Enriquecer cada pista no-TBA con su carátula de spotitracker_listens o caché oEmbed
@@ -213,6 +224,28 @@ export async function GET(req: NextRequest) {
           return t;
         });
       }
+    }
+
+    // Persistir automáticamente en Supabase las playlists no publicadas sincronizadas desde Tune Tracker
+    if (dirtyRowIds.size > 0) {
+      const rowsToPersist = enrichedRows.filter((r: any) => dirtyRowIds.has(String(r.id)));
+      await Promise.all(
+        rowsToPersist.map((r: any) =>
+          supabase
+            .from('spotitracker_curator')
+            .update({
+              selected_tracks: r.selected_tracks,
+              cycle_year: r.cycle_year,
+              cycle_half: r.cycle_half,
+              target_count: r.target_count,
+              settings: r.settings,
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', r.id)
+        )
+      ).catch((err) => {
+        console.warn('No se pudieron persistir cambios sincronizados en Supabase:', err);
+      });
     }
 
     const filteredRows = isAdmin

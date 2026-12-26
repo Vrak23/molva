@@ -31,6 +31,7 @@ export function TuneTrackerDraftModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<TuneTrackerDraftItem[]>([]);
+  const [totalInTuneTracker, setTotalInTuneTracker] = useState(0);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,6 +54,7 @@ export function TuneTrackerDraftModal({
         }
         if (!cancelled) {
           setDrafts(json.drafts || []);
+          setTotalInTuneTracker(typeof json.totalInTuneTracker === 'number' ? json.totalInTuneTracker : (json.drafts || []).length);
         }
       } catch (err: any) {
         if (!cancelled) {
@@ -95,7 +97,7 @@ export function TuneTrackerDraftModal({
                 Borradores en Tune Tracker
               </h3>
               <p className="text-[11px] font-mono text-[#8c8c96] truncate">
-                Se importa como borrador en Molva y sincroniza cambios si su ciclo sigue activo
+                Solo muestra borradores nuevos aún no importados en Molva
               </p>
             </div>
           </div>
@@ -121,8 +123,17 @@ export function TuneTrackerDraftModal({
               <span>{error}</span>
             </div>
           ) : drafts.length === 0 ? (
-            <div className="py-12 text-center text-xs font-mono text-[#8c8c96]">
-              No se encontraron borradores guardados en Tune Tracker.
+            <div className="py-12 text-center text-xs font-mono text-[#8c8c96] space-y-1.5">
+              <p className="text-zinc-300">
+                {totalInTuneTracker > 0
+                  ? 'Todos los borradores de Tune Tracker ya están importados en Molva.'
+                  : 'No se encontraron borradores guardados en Tune Tracker.'}
+              </p>
+              {totalInTuneTracker > 0 && (
+                <p className="text-[11px] text-[#6e6e78]">
+                  Los lanzamientos que siguen en borrador o anunciados se sincronizan automáticamente con Tune Tracker.
+                </p>
+              )}
             </div>
           ) : (
             drafts.map((draft) => {

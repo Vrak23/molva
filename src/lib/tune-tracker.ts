@@ -155,6 +155,7 @@ export function mergeDraftIntoCuratorRow(row: any, draft: any): any {
         notes: trackNotesMap[mId] ?? match.notes ?? '',
         uri: match.uri || dt.uri || (spId ? `spotify:track:${spId}` : undefined),
         spotify_track_id: match.spotify_track_id || spId,
+        cover_url: upgradeSpotifyImageUrl(match.cover_url || dt.cover_url || ''),
         first: dt.first ?? match.first,
         isSurgeOrPeak: Boolean(dt.isSurgeOrPeak ?? match.isSurgeOrPeak),
         isPastYear: Boolean(dt.isPastYear ?? match.isPastYear),
@@ -180,6 +181,7 @@ export function mergeDraftIntoCuratorRow(row: any, draft: any): any {
       notes: '',
       uri: dt.uri || (spId ? `spotify:track:${spId}` : undefined),
       spotify_track_id: spId,
+      cover_url: upgradeSpotifyImageUrl(dt.cover_url || ''),
       first: dt.first,
       isSurgeOrPeak: Boolean(dt.isSurgeOrPeak),
       isPastYear: Boolean(dt.isPastYear),
@@ -198,6 +200,11 @@ export function mergeDraftIntoCuratorRow(row: any, draft: any): any {
     return String(id).startsWith('manual-') || Boolean(et.is_tba);
   });
 
+  const resolvedDraftKey =
+    molva.source_draft_key ||
+    draft.cycleKey ||
+    (cycleYear && cycleHalf ? `${cycleYear}-${cycleHalf}` : '');
+
   return {
     ...row,
     cycle_year: row.cycle_year || cycleYear || null,
@@ -208,8 +215,39 @@ export function mergeDraftIntoCuratorRow(row: any, draft: any): any {
       ...row.settings,
       molva: {
         ...molva,
-        draft_synced_at: draft.updatedAt || new Date().toISOString(),
+        ...(resolvedDraftKey ? { source_draft_key: resolvedDraftKey } : {}),
+        draft_synced_at: draft.updatedAt || molva.draft_synced_at || new Date().toISOString(),
       },
     },
   };
+}
+
+export function hasDraftSyncDiff(originalRow: any, mergedRow: any): boolean {
+  if (!originalRow || !mergedRow || originalRow === mergedRow) return false;
+
+  const origKey = originalRow?.settings?.molva?.source_draft_key || '';
+  const nextKey = mergedRow?.settings?.molva?.source_draft_key || '';
+  if (origKey !== nextKey) return true;
+
+  const origSync = originalRow?.settings?.molva?.draft_synced_at || '';
+  const nextSync = mergedRow?.settings?.molva?.draft_synced_at || '';
+  if (nextSync && origSync !== nextSync) return true;
+
+  const origTracks = Array.isArray(originalRow.selected_tracks) ? originalRow.selected_tracks : [];
+  const nextTracks = Array.isArray(mergedRow.selected_tracks) ? mergedRow.selected_tracks : [];
+  if (origTracks.length !== nextTracks.length) return true;
+
+  for (let i = 0; i < nextTracks.length; i++) {
+    const a = origTracks[i];
+    const b = nextTracks[i];
+    if (!a || !b) return true;
+    const aKey = normalizeTrackKey(a.name || a.title, a.artist);
+    const bKey = normalizeTrackKey(b.name || b.title, b.artist);
+    if (aKey !== bKey) return true;
+    const aPlays = typeof a.plays === 'number' ? a.plays : (a.count ?? 0);
+    const bPlays = typeof b.plays === 'number' ? b.plays : (b.count ?? 0);
+    if (aPlays !== bPlays) return true;
+  }
+
+  return false;
 }
