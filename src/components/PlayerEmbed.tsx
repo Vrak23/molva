@@ -13,12 +13,12 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
     spotifyUrl ? 'spotify' : youtubeUrl ? 'youtube' : 'spotify'
   );
 
-  // Extraer ID de Spotify
+  // Extraer ID de Spotify (playlist, album o track)
   const getSpotifyEmbedUrl = (url: string) => {
     try {
-      const match = url.match(/playlist\/([a-zA-Z0-9]+)/);
-      if (match && match[1]) {
-        return `https://open.spotify.com/embed/playlist/${match[1]}?utm_source=generator&theme=0`;
+      const match = url.match(/(playlist|album|track)\/([a-zA-Z0-9]+)/);
+      if (match && match[1] && match[2]) {
+        return `https://open.spotify.com/embed/${match[1]}/${match[2]}?utm_source=generator&theme=0`;
       }
       return url;
     } catch {
@@ -26,14 +26,13 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
     }
   };
 
-  // Extraer ID de YouTube Playlist
+  // Extraer ID de YouTube Playlist o video
   const getYoutubeEmbedUrl = (url: string) => {
     try {
       const match = url.match(/[?&]list=([a-zA-Z0-9_-]+)/);
       if (match && match[1]) {
         return `https://www.youtube-nocookie.com/embed/videoseries?list=${match[1]}`;
       }
-      // Si es un video individual
       const vMatch = url.match(/(?:youtu\.be\/|watch\?v=)([a-zA-Z0-9_-]+)/);
       if (vMatch && vMatch[1]) {
         return `https://www.youtube-nocookie.com/embed/${vMatch[1]}`;
@@ -52,33 +51,35 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
   }
 
   return (
-    <div className="bg-[#121215] border border-[#27272a] rounded-xl overflow-hidden">
+    <div className="bg-[#0d0d12] border border-white/[0.08] rounded-xl overflow-hidden shadow-xl">
       {/* Selector de plataforma */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-[#27272a] bg-zinc-950/60">
+      <div className="flex items-center justify-between px-4 py-3 border-b border-white/[0.06] bg-[#08080c]/80">
         <div className="flex items-center gap-2">
           {hasSpotify && (
             <button
+              type="button"
               onClick={() => setActiveTab('spotify')}
-              className={`px-3 py-1 text-xs font-mono uppercase tracking-wider rounded transition-all ${
+              className={`h-7 px-3 text-[11px] font-mono uppercase tracking-wider rounded-full transition-colors border ${
                 activeTab === 'spotify'
-                  ? 'bg-white text-black font-semibold'
-                  : 'text-zinc-400 hover:text-white bg-zinc-900/60 border border-zinc-800'
+                  ? 'bg-cyan-400 text-black border-cyan-300 font-semibold'
+                  : 'text-[#9a9aa6] hover:text-white bg-[#121218] border-white/[0.08]'
               }`}
             >
-              Spotify Player
+              Spotify
             </button>
           )}
 
           {hasYoutube && (
             <button
+              type="button"
               onClick={() => setActiveTab('youtube')}
-              className={`px-3 py-1 text-xs font-mono uppercase tracking-wider rounded transition-all ${
+              className={`h-7 px-3 text-[11px] font-mono uppercase tracking-wider rounded-full transition-colors border ${
                 activeTab === 'youtube'
-                  ? 'bg-white text-black font-semibold'
-                  : 'text-zinc-400 hover:text-white bg-zinc-900/60 border border-zinc-800'
+                  ? 'bg-cyan-400 text-black border-cyan-300 font-semibold'
+                  : 'text-[#9a9aa6] hover:text-white bg-[#121218] border-white/[0.08]'
               }`}
             >
-              YouTube Player
+              YouTube
             </button>
           )}
         </div>
@@ -89,10 +90,10 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
               href={spotifyUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-mono text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+              className="text-[11px] font-mono text-[#9a9aa6] hover:text-cyan-300 flex items-center gap-1 transition-colors"
             >
               <span>Abrir App</span>
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>
           )}
           {activeTab === 'youtube' && youtubeUrl && (
@@ -100,10 +101,10 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
               href={youtubeUrl}
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-mono text-zinc-400 hover:text-white flex items-center gap-1 transition-colors"
+              className="text-[11px] font-mono text-[#9a9aa6] hover:text-cyan-300 flex items-center gap-1 transition-colors"
             >
               <span>Abrir App</span>
-              <ExternalLink className="w-3 h-3" />
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
             </a>
           )}
         </div>
@@ -114,12 +115,12 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
         {activeTab === 'spotify' && spotifyUrl && (
           <iframe
             src={getSpotifyEmbedUrl(spotifyUrl)}
+            title="Reproductor de Spotify"
             width="100%"
-            height="380"
-            frameBorder="0"
+            height="352"
             allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"
             loading="lazy"
-            className="w-full rounded-b-xl"
+            className="w-full border-0 rounded-b-xl"
           />
         )}
 
@@ -127,13 +128,13 @@ export function PlayerEmbed({ spotifyUrl, youtubeUrl }: PlayerEmbedProps) {
           <div className="aspect-video w-full">
             <iframe
               src={getYoutubeEmbedUrl(youtubeUrl)}
+              title="Reproductor de YouTube"
               width="100%"
               height="100%"
-              frameBorder="0"
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
               allowFullScreen
               loading="lazy"
-              className="w-full h-full rounded-b-xl"
+              className="w-full h-full border-0 rounded-b-xl"
             />
           </div>
         )}

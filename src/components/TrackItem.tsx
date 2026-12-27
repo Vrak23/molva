@@ -1,14 +1,19 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import Image from 'next/image';
 import { Track } from '@/types';
 import { ChevronDown, ChevronUp, FileText, Play, Lock, Star, Disc, TrendingUp, History } from 'lucide-react';
 import { formatFirstPlayedEs, formatLocalDateEs } from '@/lib/format-export';
+import { artistSlug, isTrackPlayable, splitArtists } from '@/lib/artists';
+import { usePlayer } from '@/components/PlayerContext';
 
 interface TrackItemProps {
   track: Track;
   index: number;
+  playlistSlug?: string;
+  playlistTitle?: string;
   showPlays?: boolean;
   showDuration?: boolean;
   showNotesColumn?: boolean;
@@ -19,12 +24,15 @@ interface TrackItemProps {
 export function TrackItem({
   track,
   index,
+  playlistSlug,
+  playlistTitle,
   showPlays = false,
   showDuration = false,
   showNotesColumn = false,
   showCovers = true,
   isTopStreamed = false,
 }: TrackItemProps) {
+  const { activeTrack, playTrack } = usePlayer();
   const [isOpen, setIsOpen] = useState(Boolean(track.notes));
   const [isHovered, setIsHovered] = useState(false);
 
@@ -87,22 +95,39 @@ export function TrackItem({
     ? formatLocalDateEs(track.single_release_date, undefined, 'short')
     : '';
   const firstPlayedLabel = formatFirstPlayedEs(track.first_played);
+  const playable = isTrackPlayable(track);
+  const isPlaying = activeTrack?.id === track.id;
+  const artists = splitArtists(track.artist);
 
   return (
     <div
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
       className={`group py-2.5 px-2.5 sm:px-3.5 rounded-lg transition-colors duration-150 ${
-        track.is_featured
+        isPlaying
+          ? 'bg-cyan-400/[0.08]'
+          : track.is_featured
           ? 'bg-cyan-400/[0.04] hover:bg-cyan-400/[0.08]'
           : 'hover:bg-[#14141a]'
       }`}
     >
       <div className="flex items-center gap-2.5 sm:gap-3.5">
-        {/* Número de Pista / Play Icon */}
+        {/* Número de Pista / Botón Reproducir */}
         <div className="w-6 text-right flex-shrink-0 flex items-center justify-end font-mono text-xs text-[#6e6e78]">
-          {isHovered ? (
-            <Play className="w-3.5 h-3.5 text-white fill-white translate-x-0.5" />
+          {playable ? (
+            <button
+              type="button"
+              onClick={() => playTrack(track, { playlistSlug, playlistTitle })}
+              aria-label={`Reproducir ${track.title}`}
+              title={`Reproducir ${track.title}`}
+              className="w-6 h-6 flex items-center justify-center rounded-full hover:bg-cyan-400/15 transition-colors"
+            >
+              {isHovered || isPlaying ? (
+                <Play className={`w-3.5 h-3.5 translate-x-[0.5px] ${isPlaying ? 'text-cyan-400 fill-cyan-400' : 'text-white fill-white'}`} />
+              ) : (
+                <span className="tabular-nums">{String(displayPos).padStart(2, '0')}</span>
+              )}
+            </button>
           ) : (
             <span className="tabular-nums">{String(displayPos).padStart(2, '0')}</span>
           )}
@@ -129,7 +154,7 @@ export function TrackItem({
         {/* Título, Micro-etiquetas, Artista y Álbum */}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
-            <h4 className="text-[13px] sm:text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors leading-snug max-w-full">
+            <h4 className={`text-[13px] sm:text-sm font-semibold truncate transition-colors leading-snug max-w-full ${isPlaying ? 'text-cyan-300' : 'text-white group-hover:text-cyan-300'}`}>
               {track.title}
             </h4>
 
@@ -174,7 +199,23 @@ export function TrackItem({
           </div>
 
           <div className="flex items-center gap-1.5 text-[11px] sm:text-xs text-[#8c8c96] truncate mt-0.5">
-            <span className="truncate group-hover:text-zinc-200 transition-colors">{track.artist}</span>
+            <span className="truncate group-hover:text-zinc-200 transition-colors">
+              {artists.length > 0 ? (
+                artists.map((name, i) => (
+                  <React.Fragment key={artistSlug(name)}>
+                    {i > 0 && <span className="text-zinc-600">, </span>}
+                    <Link
+                      href={`/artistas/${artistSlug(name)}`}
+                      className="hover:text-cyan-300 transition-colors"
+                    >
+                      {name}
+                    </Link>
+                  </React.Fragment>
+                ))
+              ) : (
+                track.artist
+              )}
+            </span>
             {track.album && (
               <>
                 <span className="text-[#454550] flex-shrink-0 hidden xs:inline">•</span>

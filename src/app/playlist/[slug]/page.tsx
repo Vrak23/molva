@@ -10,6 +10,7 @@ import { AmbientGlow } from '@/components/AmbientGlow';
 import { TrackItem } from '@/components/TrackItem';
 import { ArtworkModal } from '@/components/ArtworkModal';
 import { PlaylistArtwork, getPlaylistCollageUrls } from '@/components/PlaylistArtwork';
+import { PlayerEmbed } from '@/components/PlayerEmbed';
 import { formatLocalDateEs, getDisplayTitle } from '@/lib/format-export';
 import {
   ArrowLeft,
@@ -24,6 +25,7 @@ import {
   Settings,
   Sparkles,
   Lock,
+  Headphones,
 } from 'lucide-react';
 
 type TrackSortMode = 'position' | 'plays' | 'duration';
@@ -39,6 +41,7 @@ export default function PlaylistDetailPage() {
   const [artworkOpen, setArtworkOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [trackSort, setTrackSort] = useState<TrackSortMode>('position');
+  const [playerOpen, setPlayerOpen] = useState(false);
 
   useEffect(() => {
     async function load() {
@@ -344,6 +347,32 @@ export default function PlaylistDetailPage() {
         </section>
       )}
 
+      {/* Reproductor de álbum colapsable (Spotify / YouTube) */}
+      {(playlist.spotify_url || playlist.youtube_url) && (
+        <section className="space-y-3">
+          <button
+            type="button"
+            onClick={() => setPlayerOpen((prev) => !prev)}
+            aria-expanded={playerOpen}
+            className={`h-9 px-4 inline-flex items-center gap-2 rounded-full border text-xs font-mono uppercase tracking-wider transition-colors ${
+              playerOpen
+                ? 'bg-cyan-400 text-black border-cyan-300 font-semibold'
+                : 'bg-[#0e0e13] border-white/[0.1] text-zinc-200 hover:border-cyan-400/40 hover:text-cyan-300'
+            }`}
+          >
+            <Headphones className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>{playerOpen ? 'Ocultar reproductor' : 'Escuchar lanzamiento'}</span>
+          </button>
+
+          {playerOpen && (
+            <PlayerEmbed
+              spotifyUrl={playlist.spotify_url}
+              youtubeUrl={playlist.youtube_url}
+            />
+          )}
+        </section>
+      )}
+
       {/* Estructura Principal */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Tracklist */}
@@ -409,6 +438,8 @@ export default function PlaylistDetailPage() {
                     key={track.id || index}
                     track={track}
                     index={index}
+                    playlistSlug={playlist.slug}
+                    playlistTitle={displayTitle}
                     showPlays={showPlaysColumn}
                     showDuration={showDurationColumn}
                     showNotesColumn={showNotesColumn}

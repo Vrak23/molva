@@ -5,10 +5,13 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname, useSearchParams } from 'next/navigation';
 import {
+  Clock,
   Disc3,
   Home,
   Lock,
   Menu,
+  Mic2,
+  Music2,
   Radio,
   Sparkles,
   User,
@@ -29,6 +32,9 @@ function DrawerNavLinks({ user, onNavigate }: DrawerNavLinksProps) {
   const isInicio = pathname === '/';
   const isProximamente = pathname === '/lanzamientos' && estado === 'announced';
   const isLanzamientos = pathname === '/lanzamientos' && estado !== 'announced';
+  const isArtistas = pathname === '/artistas' || pathname.startsWith('/artistas/');
+  const isSingles = pathname === '/singles';
+  const isEras = pathname === '/eras';
   const isPerfil = pathname.startsWith('/u/');
   const isEstudio = pathname === '/admin';
 
@@ -105,6 +111,63 @@ function DrawerNavLinks({ user, onNavigate }: DrawerNavLinksProps) {
                 className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse flex-shrink-0"
                 aria-hidden="true"
               />
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              href="/artistas"
+              onClick={onNavigate}
+              aria-current={isArtistas ? 'page' : undefined}
+              className={`${linkBase} ${isArtistas ? linkActive : linkIdle}`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Mic2
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    isArtistas ? 'text-cyan-400' : 'text-[#7c7c88] group-hover:text-cyan-300'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">Artistas</span>
+              </span>
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              href="/singles"
+              onClick={onNavigate}
+              aria-current={isSingles ? 'page' : undefined}
+              className={`${linkBase} ${isSingles ? linkActive : linkIdle}`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Music2
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    isSingles ? 'text-cyan-400' : 'text-[#7c7c88] group-hover:text-cyan-300'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">Singles</span>
+              </span>
+            </Link>
+          </li>
+
+          <li>
+            <Link
+              href="/eras"
+              onClick={onNavigate}
+              aria-current={isEras ? 'page' : undefined}
+              className={`${linkBase} ${isEras ? linkActive : linkIdle}`}
+            >
+              <span className="flex items-center gap-3 min-w-0">
+                <Clock
+                  className={`w-4 h-4 flex-shrink-0 ${
+                    isEras ? 'text-cyan-400' : 'text-[#7c7c88] group-hover:text-cyan-300'
+                  }`}
+                  aria-hidden="true"
+                />
+                <span className="truncate">Eras</span>
+              </span>
             </Link>
           </li>
         </ul>

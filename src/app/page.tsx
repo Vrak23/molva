@@ -10,11 +10,14 @@ import { AmbientGlow } from '@/components/AmbientGlow';
 import { PlaylistArtwork } from '@/components/PlaylistArtwork';
 import { PlaylistCard } from '@/components/PlaylistCard';
 import { formatDurationMs, formatLocalDateEs, getDisplayTitle } from '@/lib/format-export';
+import { artistSlug, isTrackPlayable, splitArtists } from '@/lib/artists';
+import { usePlayer } from '@/components/PlayerContext';
 
 const AUTO_ROTATE_MS = 6500;
 const MAX_SINGLES = 5;
 
 export default function HomePage() {
+  const { activeTrack, playTrack } = usePlayer();
   const [playlists, setPlaylists] = useState<Playlist[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -446,63 +449,115 @@ export default function HomePage() {
           </div>
 
           <div className="divide-y divide-white/[0.06] border-y border-white/[0.06]">
-            {visibleSingles.map(({ track, position }) => (
-              <Link
-                key={`${activePlaylist.id}-${track.id}-${position}`}
-                href={`/playlist/${activePlaylist.slug}`}
-                className="tidal-track-row group flex items-center gap-3.5 px-2 sm:px-3 py-2.5 rounded-lg"
-              >
-                <span className="font-mono text-xs text-[#6e6e7a] w-5 text-right tabular-nums flex-shrink-0">
-                  {String(position).padStart(2, '0')}
-                </span>
+            {visibleSingles.map(({ track, position }) => {
+              const playable = isTrackPlayable(track);
+              const isPlaying = activeTrack?.id === track.id;
+              const artists = splitArtists(track.artist);
 
-                <div className="relative w-10 h-10 rounded-md overflow-hidden bg-[#14141a] border border-white/[0.08] flex-shrink-0">
-                  {track.cover_url ? (
-                    <Image
-                      src={track.cover_url}
-                      alt=""
-                      fill
-                      unoptimized
-                      sizes="40px"
-                      className="object-cover"
-                    />
+              return (
+                <div
+                  key={`${activePlaylist.id}-${track.id}-${position}`}
+                  className={`tidal-track-row group flex items-center gap-3.5 px-2 sm:px-3 py-2.5 rounded-lg ${
+                    isPlaying ? 'bg-cyan-400/[0.08]' : ''
+                  }`}
+                >
+                  {playable ? (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        playTrack(track, {
+                          playlistSlug: activePlaylist.slug,
+                          playlistTitle: getDisplayTitle(activePlaylist),
+                        })
+                      }
+                      aria-label={`Reproducir ${track.title}`}
+                      className={`w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-colors ${
+                        isPlaying
+                          ? 'bg-cyan-400 text-black'
+                          : 'bg-white/[0.06] text-zinc-200 hover:bg-cyan-400 hover:text-black'
+                      }`}
+                    >
+                      <Play className="w-3 h-3 fill-current ml-0.5" aria-hidden="true" />
+                    </button>
                   ) : (
-                    <div className="w-full h-full flex items-center justify-center">
-                      <Disc3 className="w-4 h-4 text-[#50505c]" aria-hidden="true" />
-                    </div>
+                    <span className="font-mono text-xs text-[#6e6e7a] w-7 text-right tabular-nums flex-shrink-0">
+                      {String(position).padStart(2, '0')}
+                    </span>
                   )}
-                </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
-                      {track.title}
-                    </span>
-                    <span className="hidden xs:inline-flex px-1.5 py-0.5 rounded bg-cyan-400/12 text-[9px] font-mono uppercase tracking-wider text-cyan-300 flex-shrink-0">
-                      Single
-                    </span>
+                  <div className="relative w-10 h-10 rounded-md overflow-hidden bg-[#14141a] border border-white/[0.08] flex-shrink-0">
+                    {track.cover_url ? (
+                      <Image
+                        src={track.cover_url}
+                        alt=""
+                        fill
+                        unoptimized
+                        sizes="40px"
+                        className="object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex items-center justify-center">
+                        <Disc3 className="w-4 h-4 text-[#50505c]" aria-hidden="true" />
+                      </div>
+                    )}
                   </div>
-                  <p className="text-xs text-[#8c8c96] truncate">
-                    {track.artist}
-                    {track.album ? (
-                      <>
-                        <span className="text-zinc-700 mx-1.5">•</span>
-                        <span className="text-[#72727e]">{track.album}</span>
-                      </>
-                    ) : null}
-                  </p>
-                </div>
 
-                <div className="flex items-center gap-3 flex-shrink-0">
-                  {track.duration_ms ? (
-                    <span className="hidden sm:inline font-mono text-xs text-[#7c7c88] tabular-nums">
-                      {formatDurationMs(track.duration_ms)}
-                    </span>
-                  ) : null}
-                  <ArrowRight className="w-4 h-4 text-[#5a5a66] group-hover:text-cyan-300 transition-colors" aria-hidden="true" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <Link
+                        href={`/playlist/${activePlaylist.slug}`}
+                        className={`text-sm font-semibold truncate transition-colors ${
+                          isPlaying ? 'text-cyan-300' : 'text-white hover:text-cyan-300'
+                        }`}
+                      >
+                        {track.title}
+                      </Link>
+                      <span className="hidden xs:inline-flex px-1.5 py-0.5 rounded bg-cyan-400/12 text-[9px] font-mono uppercase tracking-wider text-cyan-300 flex-shrink-0">
+                        Single
+                      </span>
+                    </div>
+                    <p className="text-xs text-[#8c8c96] truncate">
+                      {artists.length > 0 ? (
+                        artists.map((name, i) => (
+                          <React.Fragment key={artistSlug(name)}>
+                            {i > 0 && <span className="text-zinc-600">, </span>}
+                            <Link
+                              href={`/artistas/${artistSlug(name)}`}
+                              className="hover:text-cyan-300 transition-colors"
+                            >
+                              {name}
+                            </Link>
+                          </React.Fragment>
+                        ))
+                      ) : (
+                        track.artist
+                      )}
+                      {track.album ? (
+                        <>
+                          <span className="text-zinc-700 mx-1.5">•</span>
+                          <span className="text-[#72727e]">{track.album}</span>
+                        </>
+                      ) : null}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 flex-shrink-0">
+                    {track.duration_ms ? (
+                      <span className="hidden sm:inline font-mono text-xs text-[#7c7c88] tabular-nums">
+                        {formatDurationMs(track.duration_ms)}
+                      </span>
+                    ) : null}
+                    <Link
+                      href={`/playlist/${activePlaylist.slug}`}
+                      aria-label={`Ver ${getDisplayTitle(activePlaylist)}`}
+                      className="text-[#5a5a66] hover:text-cyan-300 transition-colors"
+                    >
+                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                    </Link>
+                  </div>
                 </div>
-              </Link>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}
