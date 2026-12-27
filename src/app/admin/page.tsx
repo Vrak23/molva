@@ -97,6 +97,16 @@ export default function AdminPage() {
   const [authError, setAuthError] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showProfileLoginNotice, setShowProfileLoginNotice] = useState(false);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get('aviso') === 'perfil') {
+        setShowProfileLoginNotice(true);
+      }
+    }
+  }, []);
 
   // Perfil
   const [userProfile, setUserProfile] = useState<UserProfile>({
@@ -845,7 +855,7 @@ export default function AdminPage() {
         <div className="flex items-center justify-between">
           <button
             type="button"
-            onClick={() => router.push('/')}
+            onClick={() => router.push('/lanzamientos')}
             className="h-9 inline-flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] px-4 rounded-full hover:border-white/20"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
@@ -865,6 +875,13 @@ export default function AdminPage() {
               Acceso privado para gestionar lanzamientos, anuncios y tracklists de Molva.
             </p>
           </div>
+
+          {showProfileLoginNotice && (
+            <div className="flex items-center gap-2.5 text-xs font-mono text-cyan-300 bg-cyan-400/10 p-3 rounded-xl border border-cyan-400/30">
+              <User className="w-4 h-4 flex-shrink-0 text-cyan-400" />
+              <span>Inicia sesión para acceder a tu perfil de curador.</span>
+            </div>
+          )}
 
           <form onSubmit={handleAuth} className="space-y-4">
             <div>
@@ -949,7 +966,7 @@ export default function AdminPage() {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => router.push('/')}
+          onClick={() => router.push('/lanzamientos')}
           className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13] border border-white/[0.08] rounded-full hover:border-white/20 shadow-md flex-shrink-0 whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

@@ -162,7 +162,13 @@ export default function PlaylistDetailPage() {
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => router.back()}
+          onClick={() => {
+            if (typeof window !== 'undefined' && window.history.length > 1) {
+              router.back();
+            } else {
+              router.push('/lanzamientos');
+            }
+          }}
           className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13]/90 backdrop-blur-xl rounded-full border border-white/[0.08] hover:border-white/20 shadow-md flex-shrink-0 whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />

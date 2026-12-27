@@ -117,3 +117,106 @@ body {
 .animate-fadeIn {
   animation: fadeIn 0.24s ease-out both;
 }
+
+/* ============================================================
+   Navigation Drawer lateral izquierdo (Top-Layer <dialog>)
+   ============================================================ */
+.molva-drawer {
+  --drawer-width: min(20rem, 84dvw, calc(100dvw - 24px));
+  --drawer-backdrop: 0;
+
+  inset: 0;
+  width: auto;
+  height: auto;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.molva-drawer:modal {
+  overscroll-behavior: contain;
+}
+
+.molva-drawer::backdrop {
+  background: rgba(4, 4, 7, 0.72);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  opacity: var(--drawer-backdrop);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+.molva-drawer-scroller {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--drawer-width) 100%;
+  height: 100svh;
+  overflow-x: scroll;
+  overflow-y: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+}
+
+.molva-drawer-scroller::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .molva-drawer-scroller {
+    scroll-behavior: smooth;
+  }
+}
+
+.molva-drawer-scroller::after {
+  content: '';
+  scroll-snap-align: end;
+  scroll-initial-target: nearest;
+  touch-action: pan-x;
+}
+
+.molva-drawer-sheet {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  height: 100svh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-align: start;
+  scrollbar-width: none;
+}
+
+.molva-drawer-sheet::-webkit-scrollbar {
+  display: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  @property --drawer-backdrop {
+    syntax: '<number>';
+    inherits: true;
+    initial-value: 0;
+  }
+
+  .molva-drawer {
+    timeline-scope: --molva-drawer-fade;
+    animation: molva-fade-drawer-backdrop linear both;
+    animation-timeline: --molva-drawer-fade;
+  }
+
+  .molva-drawer-scroller {
+    scroll-timeline: --molva-drawer-fade x;
+  }
+
+  @keyframes molva-fade-drawer-backdrop {
+    0% {
+      --drawer-backdrop: 1;
+    }
+    100% {
+      --drawer-backdrop: 0;
+    }
+  }
+}
+
