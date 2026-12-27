@@ -9,7 +9,7 @@ import { getPlaylists } from '@/lib/supabase';
 import { AmbientGlow } from '@/components/AmbientGlow';
 import { TrackItem } from '@/components/TrackItem';
 import { ArtworkModal } from '@/components/ArtworkModal';
-import { PlaylistArtwork } from '@/components/PlaylistArtwork';
+import { PlaylistArtwork, getPlaylistCollageUrls } from '@/components/PlaylistArtwork';
 import { formatLocalDateEs, getDisplayTitle } from '@/lib/format-export';
 import {
   ArrowLeft,
@@ -141,12 +141,14 @@ export default function PlaylistDetailPage() {
     ? playlist.expected_release_label
     : formatLocalDateEs(playlist.release_date, playlist.created_at, 'long');
 
+  const fallbackArtworkUrl = playlist.cover_url || getPlaylistCollageUrls(playlist)[0];
+
   return (
     <div className="relative space-y-7 sm:space-y-9">
       <AmbientGlow
         color={isAnnounced ? '#00f0ff' : playlist.dominant_color}
-        imageUrl={playlist.cover_url}
-        opacity={isAnnounced ? 0.16 : 0.28}
+        imageUrl={fallbackArtworkUrl}
+        opacity={isAnnounced ? 0.68 : 0.92}
       />
 
       {playlist.cover_url && (
@@ -169,7 +171,7 @@ export default function PlaylistDetailPage() {
               router.push('/lanzamientos');
             }
           }}
-          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13]/90 backdrop-blur-xl rounded-full border border-white/[0.08] hover:border-white/20 shadow-md flex-shrink-0 whitespace-nowrap"
+          className="h-9 px-3 sm:px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-200 hover:text-white transition-colors bg-[#0e0e13]/70 backdrop-blur-xl rounded-full border border-white/[0.12] hover:border-white/25 shadow-md flex-shrink-0 whitespace-nowrap"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           <span>Volver<span className="hidden sm:inline"> al Catálogo</span></span>
@@ -178,17 +180,17 @@ export default function PlaylistDetailPage() {
         <div className="flex items-center gap-2 flex-shrink-0">
           <Link
             href="/admin"
-            className="h-9 px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13]/90 backdrop-blur-xl rounded-full border border-white/[0.08] hover:border-white/20 shadow-md whitespace-nowrap"
+            className="h-9 px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-200 hover:text-white transition-colors bg-[#0e0e13]/70 backdrop-blur-xl rounded-full border border-white/[0.12] hover:border-white/25 shadow-md whitespace-nowrap"
             title="Personalizar en Estudio"
           >
-            <Settings className="w-3.5 h-3.5 text-zinc-400" />
+            <Settings className="w-3.5 h-3.5 text-zinc-300" />
             <span>Editar</span>
           </Link>
 
           <button
             type="button"
             onClick={handleShare}
-            className="h-9 px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0aa] hover:text-white transition-colors bg-[#0e0e13]/90 backdrop-blur-xl rounded-full border border-white/[0.08] hover:border-white/20 shadow-md whitespace-nowrap"
+            className="h-9 px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-200 hover:text-white transition-colors bg-[#0e0e13]/70 backdrop-blur-xl rounded-full border border-white/[0.12] hover:border-white/25 shadow-md whitespace-nowrap"
           >
             {copied ? (
               <>
@@ -197,7 +199,7 @@ export default function PlaylistDetailPage() {
               </>
             ) : (
               <>
-                <Share2 className="w-3.5 h-3.5 text-zinc-400" />
+                <Share2 className="w-3.5 h-3.5 text-zinc-300" />
                 <span>Compartir</span>
               </>
             )}
@@ -254,7 +256,7 @@ export default function PlaylistDetailPage() {
           </h1>
 
           {/* Curador y Métricas en Línea */}
-          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 sm:gap-x-2.5 gap-y-1.5 text-xs text-[#9a9aa6] pt-0.5">
+          <div className="flex flex-wrap items-center justify-center md:justify-start gap-x-3 sm:gap-x-2.5 gap-y-1.5 text-xs text-zinc-200 pt-0.5">
             <Link
               href={`/u/${playlist.creator_username}`}
               className="text-white hover:text-cyan-300 font-medium inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
@@ -264,22 +266,22 @@ export default function PlaylistDetailPage() {
                   <Image src={playlist.creator_avatar} alt="Avatar" fill unoptimized className="object-cover" />
                 </div>
               ) : (
-                <User className="w-3.5 h-3.5 text-[#6c6c76]" />
+                <User className="w-3.5 h-3.5 text-zinc-300" />
               )}
               <span>@{playlist.creator_username}</span>
             </Link>
 
             {releaseDateFormatted && (
               <>
-                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
-                <span className={`whitespace-nowrap ${isAnnounced && playlist.expected_release_label ? 'text-cyan-300 font-mono' : 'text-zinc-300'}`}>
+                <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
+                <span className={`whitespace-nowrap ${isAnnounced && playlist.expected_release_label ? 'text-cyan-300 font-mono' : 'text-zinc-200'}`}>
                   {releaseDateFormatted}
                 </span>
               </>
             )}
 
-            <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
-            <span className="text-zinc-300 tabular-nums whitespace-nowrap">
+            <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
+            <span className="text-zinc-200 tabular-nums whitespace-nowrap">
               {isAnnounced && totalExpected > 0
                 ? `${revealedTracks.length}/${totalExpected} pistas reveladas`
                 : `${trackCount} ${trackCount === 1 ? 'canción' : 'canciones'}`}
@@ -287,7 +289,7 @@ export default function PlaylistDetailPage() {
 
             {singlesCount > 0 && (
               <>
-                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
+                <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
                 <span className="text-cyan-300 font-mono tabular-nums whitespace-nowrap">
                   {singlesCount} {singlesCount === 1 ? 'single' : 'singles'}
                 </span>
@@ -296,16 +298,16 @@ export default function PlaylistDetailPage() {
 
             {durationFormatted && (
               <>
-                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
-                <span className="text-zinc-300 tabular-nums whitespace-nowrap">{durationFormatted}</span>
+                <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
+                <span className="text-zinc-200 tabular-nums whitespace-nowrap">{durationFormatted}</span>
               </>
             )}
 
             {totalStreams > 0 && (
               <>
-                <span className="text-zinc-700 hidden sm:inline" aria-hidden="true">•</span>
-                <span className="text-cyan-400 font-semibold inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
-                  <Play className="w-3 h-3 fill-cyan-400" />
+                <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
+                <span className="text-cyan-300 font-semibold inline-flex items-center gap-1 tabular-nums whitespace-nowrap">
+                  <Play className="w-3 h-3 fill-cyan-300" />
                   {totalStreams.toLocaleString('es-ES')} streams
                 </span>
               </>
@@ -313,7 +315,7 @@ export default function PlaylistDetailPage() {
           </div>
 
           {playlist.description && (
-            <p className="text-xs sm:text-sm text-[#9898a4] font-sans leading-relaxed max-w-2xl mx-auto md:mx-0">
+            <p className="text-xs sm:text-sm text-[#d2d2de] font-sans leading-relaxed max-w-2xl mx-auto md:mx-0">
               {playlist.description}
             </p>
           )}
@@ -322,7 +324,7 @@ export default function PlaylistDetailPage() {
 
       {/* Banner de progreso para lanzamientos anunciados */}
       {isAnnounced && totalExpected > 0 && (
-        <section className="bg-[#0d0d12] border border-cyan-400/20 rounded-xl p-4 sm:p-5 space-y-2.5">
+        <section className="bg-[#0d0d12]/72 backdrop-blur-md border border-cyan-400/20 rounded-xl p-4 sm:p-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
             <span className="uppercase tracking-[0.14em] text-cyan-300 font-semibold flex items-center gap-2">
               <Sparkles className="w-3.5 h-3.5" />
@@ -346,7 +348,7 @@ export default function PlaylistDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
         {/* Tracklist */}
         <section className="lg:col-span-8 min-w-0 space-y-4">
-          <div className="bg-[#0d0d12] border border-white/[0.08] rounded-xl p-3 sm:p-5 shadow-xl space-y-2">
+          <div className="bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] rounded-xl p-3 sm:p-5 shadow-xl space-y-2">
             {/* Selector de orden del tracklist */}
             {(showPlaysColumn || showDurationColumn) && rawTracks.length > 1 && (
               <div className="flex items-center justify-between gap-2 px-2 pb-2 border-b border-white/[0.05]">
@@ -433,7 +435,7 @@ export default function PlaylistDetailPage() {
               {sortedNeighbors.prev ? (
                 <Link
                   href={`/playlist/${sortedNeighbors.prev.slug}`}
-                  className="group p-3.5 rounded-xl bg-[#0d0d12] border border-white/[0.08] hover:border-cyan-400/35 transition-colors flex items-center gap-3 min-w-0"
+                  className="group p-3.5 rounded-xl bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] hover:border-cyan-400/35 transition-colors flex items-center gap-3 min-w-0"
                 >
                   <ArrowLeft className="w-4 h-4 text-[#6e6e78] group-hover:text-cyan-300 flex-shrink-0 transition-colors" />
                   <div className="min-w-0">
@@ -452,7 +454,7 @@ export default function PlaylistDetailPage() {
               {sortedNeighbors.next && (
                 <Link
                   href={`/playlist/${sortedNeighbors.next.slug}`}
-                  className="group p-3.5 rounded-xl bg-[#0d0d12] border border-white/[0.08] hover:border-cyan-400/35 transition-colors flex items-center justify-end gap-3 text-right min-w-0"
+                  className="group p-3.5 rounded-xl bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] hover:border-cyan-400/35 transition-colors flex items-center justify-end gap-3 text-right min-w-0"
                 >
                   <div className="min-w-0">
                     <span className="block text-[10px] font-mono uppercase tracking-wider text-[#6e6e78]">
@@ -473,7 +475,7 @@ export default function PlaylistDetailPage() {
             <button
               type="button"
               onClick={scrollToTop}
-              className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#8c8c96] hover:text-white transition-colors rounded-full bg-[#0d0d12] border border-white/[0.08] hover:border-white/20 shadow-sm"
+              className="h-9 px-4 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-[#a0a0ac] hover:text-white transition-colors rounded-full bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] hover:border-white/20 shadow-sm"
             >
               <span>Subir al Inicio</span>
               <ChevronUp className="w-3.5 h-3.5" />
@@ -483,7 +485,7 @@ export default function PlaylistDetailPage() {
 
         {/* Columna Lateral: Ficha Discográfica & Liner Notes */}
         <aside className="lg:col-span-4 min-w-0 space-y-5 lg:sticky lg:top-24">
-          <div className="bg-[#0d0d12] border border-white/[0.08] rounded-xl p-5 space-y-4 shadow-xl">
+          <div className="bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] rounded-xl p-5 space-y-4 shadow-xl">
             <div className="text-xs font-mono uppercase tracking-[0.16em] text-[#9a9aa6] pb-3 border-b border-white/[0.06] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-cyan-400" />
@@ -551,7 +553,7 @@ export default function PlaylistDetailPage() {
                     {playlist.tags.map((tag, i) => (
                       <span
                         key={i}
-                        className="text-[10px] uppercase tracking-wider text-zinc-300 bg-[#16161d] border border-white/[0.08] px-2.5 py-0.5 rounded-full"
+                        className="text-[10px] uppercase tracking-wider text-zinc-300 bg-[#16161d]/80 border border-white/[0.08] px-2.5 py-0.5 rounded-full"
                       >
                         {tag}
                       </span>
@@ -563,7 +565,7 @@ export default function PlaylistDetailPage() {
           </div>
 
           {playlist.story && (
-            <section className="bg-[#0d0d12] border border-white/[0.08] rounded-xl p-5 space-y-3 shadow-xl">
+            <section className="bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] rounded-xl p-5 space-y-3 shadow-xl">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-[0.16em] text-[#9a9aa6] pb-3 border-b border-white/[0.06] font-semibold">
                 <BookOpen className="w-4 h-4 text-cyan-400" />
                 <span>Liner Notes & Memoria</span>
