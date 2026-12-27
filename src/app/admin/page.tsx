@@ -142,6 +142,7 @@ export default function AdminPage() {
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const avatarInputRef = useRef<HTMLInputElement>(null);
+  const handledEditParamRef = useRef<string | null>(null);
 
   // Detección de cambios sin guardar
   const currentSnapshot = useMemo(() => {
@@ -194,6 +195,7 @@ export default function AdminPage() {
     setSyncing(true);
     try {
       const data = await getPlaylists();
+      let finalData = data;
       setPlaylists(data);
 
       // Sincronizar TODAS las personalizaciones locales pendientes en este dispositivo hacia Supabase
@@ -229,12 +231,28 @@ export default function AdminPage() {
               if (syncedCount > 0) {
                 showNotification(`${syncedCount} ${syncedCount === 1 ? 'cambio local sincronizado' : 'cambios locales sincronizados'} con Supabase.`);
                 const refreshed = await getPlaylists();
+                finalData = refreshed;
                 setPlaylists(refreshed);
               }
             }
           }
         } catch (e) {
           console.warn('Error en autosync:', e);
+        }
+
+        const params = new URLSearchParams(window.location.search);
+        const editParam = params.get('edit')?.trim();
+        if (editParam && handledEditParamRef.current !== editParam && finalData.length > 0) {
+          const cleanTarget = editParam.toLowerCase();
+          const target =
+            finalData.find((p) => p.id.toLowerCase() === cleanTarget) ||
+            finalData.find((p) => p.slug.toLowerCase() === cleanTarget);
+          if (target) {
+            handledEditParamRef.current = editParam;
+            setAdminTab('playlists');
+            handleEdit(target);
+            window.history.replaceState(null, '', '/admin');
+          }
         }
       }
     } finally {

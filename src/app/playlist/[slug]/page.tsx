@@ -179,9 +179,9 @@ export default function PlaylistDetailPage() {
 
         <div className="flex items-center gap-2 flex-shrink-0">
           <Link
-            href="/admin"
+            href={`/admin?edit=${encodeURIComponent(playlist.slug || playlist.id)}`}
             className="h-9 px-3 sm:px-3.5 inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-zinc-200 hover:text-white transition-colors bg-[#0e0e13]/70 backdrop-blur-xl rounded-full border border-white/[0.12] hover:border-white/25 shadow-md whitespace-nowrap"
-            title="Personalizar en Estudio"
+            title="Editar esta playlist"
           >
             <Settings className="w-3.5 h-3.5 text-zinc-300" />
             <span>Editar</span>
