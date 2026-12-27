@@ -119,12 +119,14 @@ body {
 }
 
 /* ============================================================
-   Navigation Drawer lateral izquierdo (Top-Layer <dialog>)
+   Navigation Drawer (móvil/tablet) & Sidebar fijo (escritorio)
    ============================================================ */
 .molva-drawer {
   --drawer-width: min(20rem, 84dvw, calc(100dvw - 24px));
+  --sidebar-width: 268px;
   --drawer-backdrop: 0;
 
+  position: fixed;
   inset: 0;
   width: auto;
   height: auto;
@@ -137,7 +139,7 @@ body {
   overflow: visible;
 }
 
-.molva-drawer:modal {
+.molva-drawer:popover-open {
   overscroll-behavior: contain;
 }
 
@@ -217,6 +219,40 @@ body {
     100% {
       --drawer-backdrop: 0;
     }
+  }
+}
+
+@media (min-width: 1024px) {
+  .molva-drawer,
+  .molva-drawer:not(:popover-open) {
+    display: block;
+    position: fixed;
+    inset: 0 auto 0 0;
+    width: var(--sidebar-width);
+    height: 100svh;
+    z-index: 40;
+    animation: none;
+  }
+
+  .molva-drawer::backdrop {
+    display: none;
+  }
+
+  .molva-drawer-scroller {
+    display: block;
+    height: 100%;
+    overflow: visible;
+    scroll-snap-type: none;
+  }
+
+  .molva-drawer-scroller::after {
+    display: none;
+    content: none;
+  }
+
+  .molva-drawer-sheet {
+    width: 100%;
+    height: 100%;
   }
 }
 

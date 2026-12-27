@@ -214,10 +214,13 @@ export function Navbar() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [isOpen, setIsOpen] = useState(false);
 
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const drawerRef = useRef<HTMLDivElement>(null);
   const scrollerRef = useRef<HTMLDivElement>(null);
   const sheetRef = useRef<HTMLElement>(null);
   const openBtnRef = useRef<HTMLButtonElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const isDesktopRef = useRef(false);
 
   const checkUser = useCallback(async () => {
     try {
@@ -246,13 +249,25 @@ export function Navbar() {
     };
   }, [pathname, checkUser]);
 
-  const openDrawer = useCallback(async () => {
-    const dialog = dialogRef.current;
-    const scroller = scrollerRef.current;
-    if (!dialog || !scroller) return;
+  const setBackgroundInert = useCallback((inert: boolean) => {
+    if (headerRef.current) {
+      headerRef.current.inert = inert;
+    }
+    const pageShell = document.getElementById('molva-page-shell');
+    if (pageShell) {
+      pageShell.inert = inert;
+    }
+  }, []);
 
-    if (!dialog.open) {
-      dialog.showModal();
+  const openDrawer = useCallback(async () => {
+    const drawer = drawerRef.current;
+    const scroller = scrollerRef.current;
+    if (!drawer || !scroller || isDesktopRef.current) return;
+
+    if (!drawer.hasAttribute('aria-modal')) {
+      drawer.showPopover();
+      setBackgroundInert(true);
+      drawer.setAttribute('aria-modal', 'true');
     }
 
     if (typeof CSS !== 'undefined' && !CSS.supports('scroll-initial-target', 'nearest')) {
@@ -263,37 +278,81 @@ export function Navbar() {
     }
 
     scroller.scrollTo({ left: 0, behavior: 'auto' });
-  }, []);
+    closeBtnRef.current?.focus({ preventScroll: true });
+  }, [setBackgroundInert]);
 
   const closeDrawer = useCallback(() => {
-    const dialog = dialogRef.current;
+    const drawer = drawerRef.current;
     const scroller = scrollerRef.current;
-    if (!dialog || !dialog.open || !scroller) return;
+    if (!drawer || !scroller || !drawer.hasAttribute('aria-modal')) return;
 
     scroller.scrollTo({ left: scroller.offsetWidth, behavior: 'auto' });
   }, []);
 
+  const finalizeClosedDrawer = useCallback(() => {
+    const drawer = drawerRef.current;
+    if (!drawer || !drawer.hasAttribute('aria-modal')) return;
+
+    try {
+      drawer.hidePopover();
+    } catch {}
+    setBackgroundInert(false);
+    drawer.removeAttribute('aria-modal');
+    setIsOpen(false);
+    if (!isDesktopRef.current) {
+      openBtnRef.current?.focus();
+    }
+  }, [setBackgroundInert]);
+
+  const handleNavigate = useCallback(() => {
+    if (!isDesktopRef.current) {
+      closeDrawer();
+    }
+  }, [closeDrawer]);
+
   useEffect(() => {
-    const dialog = dialogRef.current;
+    const drawer = drawerRef.current;
     const scroller = scrollerRef.current;
     const sheet = sheetRef.current;
-    if (!dialog || !scroller || !sheet) return;
+    if (!drawer || !scroller || !sheet) return;
+
+    const mediaQuery = window.matchMedia('(min-width: 1024px)');
+
+    const syncLayoutMode = (matchesDesktop: boolean) => {
+      isDesktopRef.current = matchesDesktop;
+      if (matchesDesktop) {
+        if (drawer.hasAttribute('aria-modal')) {
+          try {
+            drawer.hidePopover();
+          } catch {}
+          setBackgroundInert(false);
+          drawer.removeAttribute('aria-modal');
+          setIsOpen(false);
+        }
+        drawer.removeAttribute('role');
+      } else {
+        drawer.setAttribute('role', 'dialog');
+      }
+    };
+
+    syncLayoutMode(mediaQuery.matches);
+    const handleMediaChange = (e: MediaQueryListEvent) => syncLayoutMode(e.matches);
+    mediaQuery.addEventListener('change', handleMediaChange);
 
     const visibleThreshold = 1 / Math.max(window.innerWidth, 1);
 
     const observer = new IntersectionObserver(
       (entries) => {
         const entry = entries.at(-1);
-        if (!entry || !dialog.open) return;
+        if (!entry || isDesktopRef.current || !drawer.hasAttribute('aria-modal')) return;
 
         if (entry.intersectionRatio < visibleThreshold) {
-          dialog.close();
-          setIsOpen(false);
+          finalizeClosedDrawer();
         } else if (entry.intersectionRatio >= 0.99) {
           setIsOpen(true);
         }
       },
-      { root: dialog, threshold: [visibleThreshold, 0.99] }
+      { root: drawer, threshold: [visibleThreshold, 0.99] }
     );
     observer.observe(sheet);
 
@@ -301,37 +360,32 @@ export function Navbar() {
       typeof CSS !== 'undefined' && CSS.supports('animation-timeline: scroll()');
 
     const handleScroll = () => {
-      if (supportsScrollTimeline) return;
+      if (supportsScrollTimeline || isDesktopRef.current) return;
       const width = sheet.offsetWidth || 1;
       const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / width));
-      dialog.style.setProperty('--drawer-backdrop', String(ratio));
+      drawer.style.setProperty('--drawer-backdrop', String(ratio));
     };
 
     if (!supportsScrollTimeline) {
       scroller.addEventListener('scroll', handleScroll, { passive: true });
     }
 
-    const handleDialogClick = (event: MouseEvent) => {
+    const handleDrawerClick = (event: MouseEvent) => {
+      if (isDesktopRef.current || !drawer.hasAttribute('aria-modal')) return;
       if (!sheet.contains(event.target as Node)) {
         closeDrawer();
       }
     };
 
-    const handleCancel = (event: Event) => {
-      if (event.cancelable) {
-        event.preventDefault();
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isDesktopRef.current && drawer.hasAttribute('aria-modal')) {
         closeDrawer();
       }
     };
 
-    const handleNativeClose = () => {
-      setIsOpen(false);
-      openBtnRef.current?.focus();
-    };
-
-    // Bloquea el scroll vertical del contenido de atrás sin alterar overflow de html/body
+    // En modo drawer móvil, bloquea el scroll vertical del contenido de atrás
     const handleWheel = (event: WheelEvent) => {
-      if (!dialog.open || event.deltaY === 0) return;
+      if (isDesktopRef.current || !drawer.hasAttribute('aria-modal') || event.deltaY === 0) return;
 
       const target = event.target as Node | null;
       if (!target || !sheet.contains(target)) {
@@ -347,27 +401,31 @@ export function Navbar() {
       }
     };
 
-    dialog.addEventListener('click', handleDialogClick);
-    dialog.addEventListener('cancel', handleCancel);
-    dialog.addEventListener('close', handleNativeClose);
-    dialog.addEventListener('wheel', handleWheel, { passive: false });
+    drawer.addEventListener('click', handleDrawerClick);
+    document.addEventListener('keydown', handleKeyDown);
+    drawer.addEventListener('wheel', handleWheel, { passive: false });
 
     return () => {
+      mediaQuery.removeEventListener('change', handleMediaChange);
       observer.disconnect();
       if (!supportsScrollTimeline) {
         scroller.removeEventListener('scroll', handleScroll);
       }
-      dialog.removeEventListener('click', handleDialogClick);
-      dialog.removeEventListener('cancel', handleCancel);
-      dialog.removeEventListener('close', handleNativeClose);
-      dialog.removeEventListener('wheel', handleWheel);
+      drawer.removeEventListener('click', handleDrawerClick);
+      document.removeEventListener('keydown', handleKeyDown);
+      drawer.removeEventListener('wheel', handleWheel);
+      setBackgroundInert(false);
     };
-  }, [closeDrawer]);
+  }, [closeDrawer, finalizeClosedDrawer, setBackgroundInert]);
 
   return (
     <>
-      <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#060608]/85 border-b border-white/[0.08]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center gap-3.5">
+      {/* Franja superior mínima solo visible en móvil/tablet (< lg) */}
+      <header
+        ref={headerRef}
+        className="lg:hidden sticky top-0 z-40 w-full backdrop-blur-xl bg-[#060608]/85 border-b border-white/[0.08]"
+      >
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center gap-3.5">
           <button
             ref={openBtnRef}
             type="button"
@@ -383,7 +441,7 @@ export function Navbar() {
           {/* Logo estático sin efectos hover interactivos */}
           <Link
             href="/"
-            className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0"
+            className="flex items-center gap-2.5 flex-shrink-0"
             aria-label="Ir al inicio de Molva"
           >
             <Image
@@ -396,7 +454,7 @@ export function Navbar() {
             />
 
             <div className="flex items-center gap-1.5">
-              <span className="text-base sm:text-lg font-bold tracking-[0.22em] text-white font-sans uppercase leading-none">
+              <span className="text-base font-bold tracking-[0.22em] text-white font-sans uppercase leading-none">
                 MOLVA
               </span>
               <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,240,255,0.8)]" />
@@ -405,9 +463,11 @@ export function Navbar() {
         </div>
       </header>
 
-      <dialog
-        ref={dialogRef}
+      {/* Sidebar fijo en escritorio (>= lg) y Drawer deslizable con backdrop borroso en móvil/tablet */}
+      <div
+        ref={drawerRef}
         id="molva-nav-drawer"
+        {...({ popover: 'manual' } as React.HTMLAttributes<HTMLDivElement>)}
         aria-label="Menú lateral de navegación"
         className="molva-drawer"
       >
@@ -415,43 +475,49 @@ export function Navbar() {
           <nav
             ref={sheetRef}
             aria-label="Navegación principal"
-            className="molva-drawer-sheet bg-[#08080c] border-r border-white/[0.08] text-white shadow-[16px_0_48px_rgba(0,0,0,0.85)]"
+            className="molva-drawer-sheet bg-[#08080c] border-r border-white/[0.08] text-white shadow-[16px_0_48px_rgba(0,0,0,0.85)] lg:shadow-none"
           >
-            {/* Cabecera del Drawer */}
+            {/* Cabecera del Sidebar / Drawer: Logo estático MOLVA */}
             <div className="h-16 px-5 flex items-center justify-between gap-3 border-b border-white/[0.08]">
-              <div className="flex items-center gap-2.5">
+              <Link
+                href="/"
+                onClick={handleNavigate}
+                className="flex items-center gap-2.5 flex-shrink-0"
+                aria-label="Ir al inicio de Molva"
+              >
                 <Image
                   src="/icon.svg"
                   alt=""
-                  width={26}
-                  height={26}
-                  className="rounded-[7px] ring-1 ring-cyan-400/30"
+                  width={28}
+                  height={28}
+                  className="rounded-[7px] ring-1 ring-cyan-400/30 shadow-[0_0_14px_rgba(0,240,255,0.12)]"
+                  priority
                 />
                 <div className="flex items-center gap-1.5">
-                  <span className="text-sm font-bold tracking-[0.22em] text-white font-sans uppercase leading-none">
+                  <span className="text-sm sm:text-base font-bold tracking-[0.22em] text-white font-sans uppercase leading-none">
                     MOLVA
                   </span>
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 shadow-[0_0_8px_rgba(0,240,255,0.8)]" />
                 </div>
-              </div>
+              </Link>
 
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={closeDrawer}
-                autoFocus
                 aria-label="Cerrar menú de navegación"
-                className="w-9 h-9 rounded-lg bg-[#101016] border border-white/[0.08] text-[#9a9aa6] hover:text-white hover:border-white/20 transition-colors flex items-center justify-center flex-shrink-0"
+                className="lg:hidden w-9 h-9 rounded-lg bg-[#101016] border border-white/[0.08] text-[#9a9aa6] hover:text-white hover:border-white/20 transition-colors flex items-center justify-center flex-shrink-0"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
             <Suspense fallback={null}>
-              <DrawerNavLinks user={user} onNavigate={closeDrawer} />
+              <DrawerNavLinks user={user} onNavigate={handleNavigate} />
             </Suspense>
           </nav>
         </div>
-      </dialog>
+      </div>
     </>
   );
 }
