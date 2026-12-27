@@ -256,3 +256,32 @@ body {
   }
 }
 
+/* ============================================================
+   Carrusel Hero Semestral (Inicio)
+   ============================================================ */
+.molva-hero-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+.molva-hero-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .molva-hero-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.molva-hero-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  scroll-snap-align: center;
+}
+
+
