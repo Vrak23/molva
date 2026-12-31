@@ -60,35 +60,48 @@ function sanitizeRowForPublic(row: any) {
   const hideTitle = isAnnounced && Boolean(molva.hide_title_tba);
 
   const rawTracks = Array.isArray(row.selected_tracks) ? row.selected_tracks : [];
-  const sanitizedTracks = rawTracks.map((t: any, idx: number) => {
-    const trackId = t.id || t.uri || `track-${row.id}-${idx + 1}`;
-    const meta = molva.trackMeta?.[trackId] || {};
-    const isTba = Boolean(t.is_tba || meta.is_tba);
+  const totalExpected = Math.max(Number(row.target_count) || 0, rawTracks.length);
 
-    if (!isTba) return t;
+  const sanitizedTracks = rawTracks
+    .map((t: any, idx: number) => {
+      const trackId = t.id || t.uri || `track-${row.id}-${idx + 1}`;
+      const meta = molva.trackMeta?.[trackId] || {};
+      const isTba = Boolean(t.is_tba || meta.is_tba);
+      const realPosition = typeof t.position === 'number' && t.position > 0 ? t.position : idx + 1;
 
-    return {
-      id: trackId,
-      name: 'Pista por anunciar',
-      title: 'Pista por anunciar',
-      artist: 'TBA',
-      album: '',
-      duration_ms: 0,
-      plays: 0,
-      notes: '',
-      cover_url: '',
-      first: '',
-      isSurgeOrPeak: false,
-      isPastYear: false,
-      isFromPastStage: false,
-      is_tba: true,
-      is_single: false,
-      is_featured: false,
-    };
-  });
+      if (!isTba) {
+        return { ...t, position: realPosition };
+      }
+
+      if (isAnnounced) {
+        return null;
+      }
+
+      return {
+        id: trackId,
+        position: realPosition,
+        name: 'Pista por anunciar',
+        title: 'Pista por anunciar',
+        artist: 'TBA',
+        album: '',
+        duration_ms: 0,
+        plays: 0,
+        notes: '',
+        cover_url: '',
+        first: '',
+        isSurgeOrPeak: false,
+        isPastYear: false,
+        isFromPastStage: false,
+        is_tba: true,
+        is_single: false,
+        is_featured: false,
+      };
+    })
+    .filter(Boolean);
 
   return {
     ...row,
+    ...(totalExpected > 0 ? { target_count: totalExpected } : {}),
     selected_tracks: sanitizedTracks,
     settings: {
       ...row.settings,

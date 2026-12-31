@@ -640,7 +640,11 @@ export default function AdminPage() {
           spotify_track_id: t.spotify_track_id || match?.spotify_track_id || '',
           is_single: Boolean(match?.is_single),
           single_release_date: match?.single_release_date || '',
-          is_tba: false,
+          is_tba: Boolean(match?.is_single)
+            ? false
+            : editingPlaylist.status === 'announced'
+              ? (match ? Boolean(match.is_tba) : true)
+              : Boolean(match?.is_tba),
           is_featured: Boolean(match?.is_featured),
         };
       });
@@ -1193,7 +1197,38 @@ export default function AdminPage() {
                     <button
                       key={opt.value}
                       type="button"
-                      onClick={() => setEditingPlaylist({ ...editingPlaylist, status: opt.value })}
+                      onClick={() => {
+                        const prevStatus = editingPlaylist.status || 'published';
+                        const nextStatus = opt.value;
+                        if (prevStatus === nextStatus) return;
+
+                        let nextTracks = editingPlaylist.tracks || [];
+                        if (nextStatus === 'announced') {
+                          nextTracks = nextTracks.map((t) =>
+                            t.is_single ? { ...t, is_tba: false } : { ...t, is_tba: true }
+                          );
+                          const hiddenCount = nextTracks.filter((t) => t.is_tba).length;
+                          if (hiddenCount > 0) {
+                            showNotification(
+                              `${hiddenCount} ${hiddenCount === 1 ? 'canción ocultada' : 'canciones ocultadas'} hasta que las publiques o marques como Single.`
+                            );
+                          }
+                        } else if (nextStatus === 'published') {
+                          const hiddenCount = nextTracks.filter((t) => t.is_tba).length;
+                          nextTracks = nextTracks.map((t) => (t.is_tba ? { ...t, is_tba: false } : t));
+                          if (hiddenCount > 0) {
+                            showNotification(
+                              `Tracklist revelado: ${hiddenCount} ${hiddenCount === 1 ? 'canción ahora pública' : 'canciones ahora públicas'}.`
+                            );
+                          }
+                        }
+
+                        setEditingPlaylist({
+                          ...editingPlaylist,
+                          status: nextStatus,
+                          tracks: nextTracks,
+                        });
+                      }}
                       className={`p-3 rounded-xl border text-left transition-colors ${
                         active
                           ? opt.value === 'announced'

@@ -94,7 +94,7 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
     return {
       id: trackId,
       playlist_id: row.id || 'default',
-      position: index + 1,
+      position: typeof t.position === 'number' && t.position > 0 ? t.position : index + 1,
       title: t.name || t.title || 'Pista sin título',
       artist: t.artist || 'Artista desconocido',
       album: t.album || '',

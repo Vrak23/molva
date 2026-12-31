@@ -108,6 +108,7 @@ export default function PlaylistDetailPage() {
 
   const rawTracks = playlist.tracks || [];
   const revealedTracks = rawTracks.filter(t => !t.is_tba);
+  const visibleTracks = isAnnounced ? revealedTracks : rawTracks;
   const singlesCount = revealedTracks.filter(t => t.is_single).length;
   const trackCount = rawTracks.length;
   const totalExpected = Math.max(playlist.target_count || 0, trackCount);
@@ -121,7 +122,10 @@ export default function PlaylistDetailPage() {
   const showNotesColumn = revealedTracks.some(t => Boolean(t.notes && t.notes.trim().length > 0));
   const showCovers = revealedTracks.some(t => Boolean(t.cover_url));
 
-  const sortedTracks = [...rawTracks].map((t, idx) => ({ ...t, position: idx + 1 }));
+  const sortedTracks = [...visibleTracks].map((t, idx) => ({
+    ...t,
+    position: t.position && t.position > 0 ? t.position : idx + 1,
+  }));
   if (trackSort === 'plays') {
     sortedTracks.sort((a, b) => {
       if (a.is_tba !== b.is_tba) return a.is_tba ? 1 : -1;
@@ -379,7 +383,7 @@ export default function PlaylistDetailPage() {
         <section className="lg:col-span-8 min-w-0 space-y-4">
           <div className="bg-[#0d0d12]/72 backdrop-blur-md border border-white/[0.1] rounded-xl p-3 sm:p-5 shadow-xl space-y-2">
             {/* Selector de orden del tracklist */}
-            {(showPlaysColumn || showDurationColumn) && rawTracks.length > 1 && (
+            {(showPlaysColumn || showDurationColumn) && visibleTracks.length > 1 && (
               <div className="flex items-center justify-between gap-2 px-2 pb-2 border-b border-white/[0.05]">
                 <span className="text-[10px] font-mono uppercase tracking-[0.16em] text-[#7c7c88]">
                   Tracklist
