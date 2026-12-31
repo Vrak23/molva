@@ -42,8 +42,11 @@ function mapCuratorRowToPlaylist(row: any, localCustomization?: Partial<Playlist
   const molvaMeta = row.settings?.molva || {};
   const mergedMeta = { ...molvaMeta, ...(localCustomization || {}) };
 
-  const rawTitle = mergedMeta.title || row.settings?.playlist_name || (row.cycle_year ? `Top ${row.cycle_year} - ${row.cycle_half === '1' ? '1ra Mitad' : '2da Mitad'}` : 'Selección Tune Tracker');
-  const slug = mergedMeta.slug || slugify(rawTitle) || row.id || 'tune-tracker-playlist';
+  const isAnnouncedStatus = mergedMeta.status === 'announced';
+  const rawTitle = isAnnouncedStatus && typeof mergedMeta.title === 'string'
+    ? mergedMeta.title
+    : (mergedMeta.title || row.settings?.playlist_name || (row.cycle_year ? `Top ${row.cycle_year} - ${row.cycle_half === '1' ? '1ra Mitad' : '2da Mitad'}` : 'Selección Tune Tracker'));
+  const slug = mergedMeta.slug || slugify(rawTitle || row.settings?.playlist_name || (row.cycle_year ? `top-${row.cycle_year}-${row.cycle_half || '1'}` : row.id)) || row.id || 'tune-tracker-playlist';
 
   const releaseType = mergedMeta.release_type || 'Semestral';
   const isCompilation = releaseType === 'Compilación';

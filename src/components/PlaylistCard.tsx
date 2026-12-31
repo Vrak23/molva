@@ -24,7 +24,6 @@ export function PlaylistCard({ playlist }: PlaylistCardProps) {
   const tracks = playlist.tracks || [];
   const revealedTracks = tracks.filter(t => !t.is_tba);
   const singlesCount = revealedTracks.filter(t => t.is_single).length;
-  const totalExpected = Math.max(playlist.target_count || 0, tracks.length);
 
   const fallbackCoverUrl = playlist.cover_url || getPlaylistCollageUrls(playlist)[0];
   const resolvedColor = useResolvedAmbientColor(
@@ -37,8 +36,12 @@ export function PlaylistCard({ playlist }: PlaylistCardProps) {
     ? playlist.expected_release_label
     : formatLocalDateEs(playlist.release_date, playlist.created_at, 'short');
 
-  const rolloutSummary = isAnnounced && totalExpected > 0
-    ? `${revealedTracks.length}/${totalExpected} reveladas`
+  const rolloutSummary = isAnnounced
+    ? singlesCount > 0
+      ? `${singlesCount} ${singlesCount === 1 ? 'single' : 'singles'}`
+      : revealedTracks.length > 0
+        ? `${revealedTracks.length} ${revealedTracks.length === 1 ? 'revelada' : 'reveladas'}`
+        : null
     : singlesCount > 0
       ? `${singlesCount} ${singlesCount === 1 ? 'single' : 'singles'}`
       : null;

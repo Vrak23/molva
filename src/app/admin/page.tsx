@@ -364,10 +364,11 @@ export default function AdminPage() {
 
   const handleCreate = (presetStatus: ReleaseStatus = 'published') => {
     const now = new Date();
-    const title = presetStatus === 'announced' ? 'Nuevo Álbum Anunciado' : 'Nueva playlist';
+    const isAnnouncedPreset = presetStatus === 'announced';
+    const title = isAnnouncedPreset ? '' : 'Nueva playlist';
     const timestamp = now.toISOString();
     const releaseDate = timestamp.split('T')[0];
-    const releaseType: ReleaseType = presetStatus === 'announced' ? 'LP' : 'Semestral';
+    const releaseType: ReleaseType = isAnnouncedPreset ? 'LP' : 'Semestral';
     const defaultRange = getDefaultRangeForPlaylist({
       releaseType,
       releaseDate,
@@ -376,7 +377,7 @@ export default function AdminPage() {
 
     const created: Playlist = {
       id: `molva-${Date.now()}`,
-      slug: slugify(title),
+      slug: slugify(title || 'proximo-lanzamiento'),
       title,
       description: '',
       story: '',
@@ -386,11 +387,11 @@ export default function AdminPage() {
       youtube_url: '',
       tags: ['TUNE TRACKER'],
       status: presetStatus,
-      expected_release_label: presetStatus === 'announced' ? 'Por confirmar' : '',
-      hide_title_tba: false,
+      expected_release_label: isAnnouncedPreset ? 'Por confirmar' : '',
+      hide_title_tba: isAnnouncedPreset,
       use_collage_cover: false,
       source_draft_key: '',
-      target_count: presetStatus === 'announced' ? 12 : 0,
+      target_count: 0,
       release_date: releaseDate,
       release_type: releaseType,
       catalog_number: '',
@@ -774,7 +775,10 @@ export default function AdminPage() {
     e.preventDefault();
     if (!editingPlaylist) return;
 
-    if (!editingPlaylist.title.trim()) {
+    const isAnnouncedSave = editingPlaylist.status === 'announced';
+    const trimmedTitle = editingPlaylist.title.trim();
+
+    if (!isAnnouncedSave && !trimmedTitle) {
       alert('El título de la playlist es requerido.');
       return;
     }
@@ -788,7 +792,15 @@ export default function AdminPage() {
 
     const playlistToSave: Playlist = {
       ...editingPlaylist,
-      slug: slugify(editingPlaylist.slug || editingPlaylist.title),
+      title: trimmedTitle,
+      slug: slugify(
+        editingPlaylist.slug ||
+        trimmedTitle ||
+        (editingPlaylist.cycle_year ? `top-${editingPlaylist.cycle_year}-${editingPlaylist.cycle_half || '1'}` : '') ||
+        'proximo-lanzamiento'
+      ),
+      hide_title_tba: isAnnouncedSave ? (Boolean(editingPlaylist.hide_title_tba) || !trimmedTitle) : false,
+      use_collage_cover: isAnnouncedSave ? false : Boolean(editingPlaylist.use_collage_cover),
       tags: parsedTags.length > 0 ? parsedTags : ['TUNE TRACKER'],
       featured_track_id: featured?.id || '',
       updated_at: new Date().toISOString(),
@@ -1208,11 +1220,11 @@ export default function AdminPage() {
                             t.is_single ? { ...t, is_tba: false } : { ...t, is_tba: true }
                           );
                           const hiddenCount = nextTracks.filter((t) => t.is_tba).length;
-                          if (hiddenCount > 0) {
-                            showNotification(
-                              `${hiddenCount} ${hiddenCount === 1 ? 'canción ocultada' : 'canciones ocultadas'} hasta que las publiques o marques como Single.`
-                            );
-                          }
+                          showNotification(
+                            hiddenCount > 0
+                              ? `Título limpiado y ${hiddenCount} ${hiddenCount === 1 ? 'canción ocultada' : 'canciones ocultadas'} hasta que las publiques o marques como Single.`
+                              : 'Estado cambiado a Anunciado y título limpiado hasta que definas uno.'
+                          );
                         } else if (nextStatus === 'published') {
                           const hiddenCount = nextTracks.filter((t) => t.is_tba).length;
                           nextTracks = nextTracks.map((t) => (t.is_tba ? { ...t, is_tba: false } : t));
@@ -1227,6 +1239,15 @@ export default function AdminPage() {
                           ...editingPlaylist,
                           status: nextStatus,
                           tracks: nextTracks,
+                          ...(nextStatus === 'announced'
+                            ? {
+                                title: '',
+                                hide_title_tba: true,
+                                use_collage_cover: false,
+                              }
+                            : nextStatus === 'published'
+                              ? { hide_title_tba: false }
+                              : {}),
                         });
                       }}
                       className={`p-3 rounded-xl border text-left transition-colors ${
@@ -1271,36 +1292,17 @@ export default function AdminPage() {
               {/* Opciones extra cuando está anunciado */}
               {editingPlaylist.status === 'announced' && (
                 <div className="p-4 rounded-xl bg-cyan-400/[0.04] border border-cyan-400/20 space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-mono uppercase text-cyan-200/80 mb-1.5">
-                        Etiqueta / Fecha estimada (TBA):
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="ej. Mitad de 2027, Pronto, Por confirmar"
-                        value={editingPlaylist.expected_release_label || ''}
-                        onChange={(e) => setEditingPlaylist({ ...editingPlaylist, expected_release_label: e.target.value })}
-                        className="w-full h-10 px-3.5 bg-[#060608] border border-cyan-400/25 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 font-mono"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-mono uppercase text-cyan-200/80 mb-1.5">
-                        Total previsto de canciones:
-                      </label>
-                      <input
-                        type="number"
-                        min={0}
-                        placeholder="ej. 14"
-                        value={editingPlaylist.target_count ?? ''}
-                        onChange={(e) => setEditingPlaylist({
-                          ...editingPlaylist,
-                          target_count: e.target.value ? Math.max(0, parseInt(e.target.value, 10) || 0) : 0,
-                        })}
-                        className="w-full h-10 px-3.5 bg-[#060608] border border-cyan-400/25 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 font-mono"
-                      />
-                    </div>
+                  <div>
+                    <label className="block text-xs font-mono uppercase text-cyan-200/80 mb-1.5">
+                      Etiqueta / Fecha estimada (TBA):
+                    </label>
+                    <input
+                      type="text"
+                      placeholder="ej. Mitad de 2027, Pronto, Por confirmar"
+                      value={editingPlaylist.expected_release_label || ''}
+                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, expected_release_label: e.target.value })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-cyan-400/25 rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 font-mono"
+                    />
                   </div>
 
                   <div className="flex flex-col gap-2">
@@ -1312,16 +1314,6 @@ export default function AdminPage() {
                         className="accent-cyan-400"
                       />
                       <span>Ocultar el título real en la vista pública (mostrar &ldquo;Próximo Lanzamiento&rdquo;)</span>
-                    </label>
-
-                    <label className="inline-flex items-center gap-2 text-xs font-mono text-zinc-200 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={Boolean(editingPlaylist.use_collage_cover)}
-                        onChange={(e) => setEditingPlaylist({ ...editingPlaylist, use_collage_cover: e.target.checked })}
-                        className="accent-cyan-400"
-                      />
-                      <span>Mostrar collage 2×2 automático si no hay portada propia (en lugar de Portada TBA)</span>
                     </label>
                   </div>
                 </div>
@@ -1335,10 +1327,17 @@ export default function AdminPage() {
                     </label>
                     <input
                       type="text"
-                      required
+                      required={editingPlaylist.status !== 'announced'}
+                      placeholder={editingPlaylist.status === 'announced' ? 'Sin nombre (se mostrará como Próximo Lanzamiento)' : ''}
                       value={editingPlaylist.title}
-                      onChange={(e) => setEditingPlaylist({ ...editingPlaylist, title: e.target.value })}
-                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white focus:outline-none focus:border-cyan-400 transition-colors font-sans"
+                      onChange={(e) => setEditingPlaylist({
+                        ...editingPlaylist,
+                        title: e.target.value,
+                        ...(editingPlaylist.status === 'announced' && e.target.value.trim()
+                          ? { hide_title_tba: false }
+                          : {}),
+                      })}
+                      className="w-full h-10 px-3.5 bg-[#060608] border border-white/[0.1] rounded-xl text-sm text-white placeholder-[#666674] focus:outline-none focus:border-cyan-400 transition-colors font-sans"
                     />
                   </div>
 
@@ -1674,7 +1673,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     <p className="text-[11px] text-[#70707a] font-sans">
-                      Si es un álbum anunciado, puedes dejar la portada vacía y aparecerá como &ldquo;Portada TBA&rdquo;.
+                      Si es un lanzamiento anunciado, puedes dejar la portada vacía y se mostrará solo el símbolo de un disco.
                     </p>
                   </div>
 
@@ -2024,10 +2023,10 @@ export default function AdminPage() {
                         </div>
 
                         <h3 className="text-base font-bold text-white font-sans truncate">
-                          {playlist.title}
-                          {status === 'announced' && playlist.hide_title_tba && (
+                          {playlist.title?.trim() || (status === 'announced' ? 'Próximo Lanzamiento' : 'Sin título')}
+                          {status === 'announced' && (playlist.hide_title_tba || !playlist.title?.trim()) && (
                             <span className="ml-2 text-[10px] font-mono uppercase text-zinc-400 font-normal">
-                              (título oculto al público)
+                              ({playlist.title?.trim() ? 'título oculto al público' : 'sin nombre público'})
                             </span>
                           )}
                         </h3>

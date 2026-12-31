@@ -3,7 +3,7 @@
 import React from 'react';
 import Image from 'next/image';
 import { Playlist } from '@/types';
-import { Disc, Sparkles } from 'lucide-react';
+import { Disc } from 'lucide-react';
 import { getDisplayTitle } from '@/lib/format-export';
 
 interface PlaylistArtworkProps {
@@ -54,21 +54,11 @@ export function PlaylistArtwork({
     );
   }
 
-  // 2. Álbum anunciado sin portada (y sin collage activado) -> Portada TBA
-  if (isAnnounced && !playlist.use_collage_cover) {
+  // 2. Álbum anunciado sin portada -> solo símbolo de disco limpio
+  if (isAnnounced) {
     return (
-      <div className="w-full h-full flex flex-col items-center justify-center bg-[#0a0a0f] text-[#555560] space-y-2 p-3 text-center">
-        <div className={`${compact ? 'w-8 h-8' : 'w-12 h-12'} rounded-full border border-dashed border-cyan-400/40 flex items-center justify-center bg-cyan-400/[0.05]`}>
-          <Sparkles className={`${compact ? 'w-3.5 h-3.5' : 'w-5 h-5'} text-cyan-400/80`} />
-        </div>
-        <span className={`${compact ? 'text-[9px]' : 'text-[11px]'} font-mono uppercase tracking-[0.24em] text-cyan-300/90 font-semibold`}>
-          {compact ? 'TBA' : 'Portada TBA'}
-        </span>
-        {!compact && playlist.expected_release_label && (
-          <span className="text-[10px] font-mono text-[#7c7c8a] truncate max-w-full">
-            {playlist.expected_release_label}
-          </span>
-        )}
+      <div className="w-full h-full flex items-center justify-center bg-[#0a0a0f]">
+        <Disc className={`${compact ? 'w-7 h-7' : 'w-14 h-14'} text-[#525260]`} />
       </div>
     );
   }

@@ -115,7 +115,7 @@ export function formatLocalDateEs(dateStr?: string, fallbackIso?: string, style:
 }
 
 export function getDisplayTitle(playlist: Playlist): string {
-  if (playlist.status === 'announced' && playlist.hide_title_tba) {
+  if (playlist.status === 'announced' && (playlist.hide_title_tba || !playlist.title?.trim())) {
     return 'Próximo Lanzamiento';
   }
   return playlist.title || 'Sin título';

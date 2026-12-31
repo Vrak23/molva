@@ -111,8 +111,6 @@ export default function PlaylistDetailPage() {
   const visibleTracks = isAnnounced ? revealedTracks : rawTracks;
   const singlesCount = revealedTracks.filter(t => t.is_single).length;
   const trackCount = rawTracks.length;
-  const totalExpected = Math.max(playlist.target_count || 0, trackCount);
-  const revealPct = totalExpected > 0 ? Math.min(100, Math.round((revealedTracks.length / totalExpected) * 100)) : 0;
 
   const totalStreams = revealedTracks.reduce((acc, t) => acc + (t.plays || 0), 0);
   const maxPlays = revealedTracks.reduce((max, t) => Math.max(max, t.plays || 0), 0);
@@ -287,12 +285,16 @@ export default function PlaylistDetailPage() {
               </>
             )}
 
-            <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
-            <span className="text-zinc-200 tabular-nums whitespace-nowrap">
-              {isAnnounced && totalExpected > 0
-                ? `${revealedTracks.length}/${totalExpected} pistas reveladas`
-                : `${trackCount} ${trackCount === 1 ? 'canción' : 'canciones'}`}
-            </span>
+            {(!isAnnounced || revealedTracks.length > 0) && (
+              <>
+                <span className="text-white/25 hidden sm:inline" aria-hidden="true">•</span>
+                <span className="text-zinc-200 tabular-nums whitespace-nowrap">
+                  {isAnnounced
+                    ? `${revealedTracks.length} ${revealedTracks.length === 1 ? 'pista revelada' : 'pistas reveladas'}`
+                    : `${trackCount} ${trackCount === 1 ? 'canción' : 'canciones'}`}
+                </span>
+              </>
+            )}
 
             {singlesCount > 0 && (
               <>
@@ -328,28 +330,6 @@ export default function PlaylistDetailPage() {
           )}
         </div>
       </section>
-
-      {/* Banner de progreso para lanzamientos anunciados */}
-      {isAnnounced && totalExpected > 0 && (
-        <section className="bg-[#0d0d12]/72 backdrop-blur-md border border-cyan-400/20 rounded-xl p-4 sm:p-5 space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
-            <span className="uppercase tracking-[0.14em] text-cyan-300 font-semibold flex items-center gap-2">
-              <Sparkles className="w-3.5 h-3.5" />
-              Progreso del anuncio
-            </span>
-            <span className="text-zinc-300 tabular-nums">
-              {revealedTracks.length} de {totalExpected} pistas reveladas ({revealPct}%)
-              {singlesCount > 0 ? ` • ${singlesCount} ${singlesCount === 1 ? 'single' : 'singles'}` : ''}
-            </span>
-          </div>
-          <div className="h-1.5 w-full rounded-full bg-white/[0.06] overflow-hidden">
-            <div
-              className="h-full rounded-full bg-cyan-400 transition-all duration-500"
-              style={{ width: `${revealPct}%` }}
-            />
-          </div>
-        </section>
-      )}
 
       {/* Reproductor de álbum colapsable (Spotify / YouTube) */}
       {(playlist.spotify_url || playlist.youtube_url) && (
@@ -551,14 +531,16 @@ export default function PlaylistDetailPage() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between gap-4 text-[#8c8c96]">
-                <dt>Pistas</dt>
-                <dd className="text-white text-right tabular-nums">
-                  {isAnnounced && totalExpected > 0
-                    ? `${revealedTracks.length}/${totalExpected} reveladas`
-                    : `${trackCount} ${trackCount === 1 ? 'canción' : 'canciones'}`}
-                </dd>
-              </div>
+              {(!isAnnounced || revealedTracks.length > 0) && (
+                <div className="flex items-center justify-between gap-4 text-[#8c8c96]">
+                  <dt>Pistas</dt>
+                  <dd className="text-white text-right tabular-nums">
+                    {isAnnounced
+                      ? `${revealedTracks.length} ${revealedTracks.length === 1 ? 'revelada' : 'reveladas'}`
+                      : `${trackCount} ${trackCount === 1 ? 'canción' : 'canciones'}`}
+                  </dd>
+                </div>
+              )}
 
               {singlesCount > 0 && (
                 <div className="flex items-center justify-between gap-4 text-[#8c8c96]">

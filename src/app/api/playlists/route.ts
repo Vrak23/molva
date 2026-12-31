@@ -57,7 +57,8 @@ function getSupabase(useDefault = false) {
 function sanitizeRowForPublic(row: any) {
   const molva = row?.settings?.molva || {};
   const isAnnounced = molva.status === 'announced';
-  const hideTitle = isAnnounced && Boolean(molva.hide_title_tba);
+  const hasRealTitle = Boolean(String(molva.title || '').trim());
+  const hideTitle = isAnnounced && (Boolean(molva.hide_title_tba) || !hasRealTitle);
 
   const rawTracks = Array.isArray(row.selected_tracks) ? row.selected_tracks : [];
   const totalExpected = Math.max(Number(row.target_count) || 0, rawTracks.length);

@@ -99,7 +99,10 @@ export async function POST(req: NextRequest) {
 
     const playlist: Playlist = await req.json();
 
-    if (!playlist || !playlist.id || !playlist.title) {
+    const isAnnouncedPayload = playlist?.status === 'announced';
+    const trimmedTitle = typeof playlist?.title === 'string' ? playlist.title.trim() : '';
+
+    if (!playlist || !playlist.id || (!isAnnouncedPayload && !trimmedTitle)) {
       return NextResponse.json(
         { success: false, error: 'Datos de playlist inválidos (id y title son requeridos).' },
         { status: 400 }
@@ -132,7 +135,13 @@ export async function POST(req: NextRequest) {
     const existingRow = rowsList.find((r: any) => r.id === playlist.id) || null;
 
     // Resolver slug único entre todas las demás playlists
-    const baseSlug = slugifyClean(playlist.slug || playlist.title);
+    const baseSlug = slugifyClean(
+      playlist.slug ||
+      trimmedTitle ||
+      existingRow?.settings?.molva?.slug ||
+      (playlist.cycle_year ? `top-${playlist.cycle_year}-${playlist.cycle_half || '1'}` : '') ||
+      'proximo-lanzamiento'
+    );
     const takenSlugs = new Set<string>(
       rowsList
         .filter((r: any) => r.id !== playlist.id)
@@ -178,9 +187,9 @@ export async function POST(req: NextRequest) {
 
     const updatedSettings = {
       ...existingSettings,
-      playlist_name: playlist.title,
+      playlist_name: trimmedTitle || (resolvedStatus === 'announced' ? '' : existingSettings.playlist_name || ''),
       molva: {
-        title: playlist.title,
+        title: trimmedTitle,
         slug: finalSlug,
         description: playlist.description || '',
         story: playlist.story || '',
@@ -197,8 +206,8 @@ export async function POST(req: NextRequest) {
         creator_avatar: playlist.creator_avatar || '',
         status: resolvedStatus,
         expected_release_label: playlist.expected_release_label || '',
-        hide_title_tba: resolvedStatus === 'announced' ? Boolean(playlist.hide_title_tba) : false,
-        use_collage_cover: Boolean(playlist.use_collage_cover),
+        hide_title_tba: resolvedStatus === 'announced' ? (Boolean(playlist.hide_title_tba) || !trimmedTitle) : false,
+        use_collage_cover: resolvedStatus === 'announced' ? false : Boolean(playlist.use_collage_cover),
         featured_track_id: featuredTrackId,
         source_draft_key: playlist.source_draft_key || existingSettings?.molva?.source_draft_key || '',
         range_start: playlist.range_start || '',
